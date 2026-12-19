@@ -33,7 +33,7 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     const result = await login(form.username.trim(), form.password)
-    signIn(result.token, result.username)
+    signIn(result.token, result)
     await router.replace(safeRedirect())
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '登录失败，请稍后重试。'

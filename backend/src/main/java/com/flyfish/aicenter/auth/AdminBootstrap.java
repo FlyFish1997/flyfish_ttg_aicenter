@@ -49,6 +49,7 @@ public class AdminBootstrap implements ApplicationRunner {
         user.setUsername(username);
         user.setPasswordHash(passwordEncoder.encode(password));
         user.setDisplayName("系统管理员");
+        user.setRole(Roles.SUPER_ADMIN);
         user.setEnabled(true);
         user.setCreatedAt(now);
         user.setUpdatedAt(now);

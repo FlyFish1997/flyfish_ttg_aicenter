@@ -93,6 +93,7 @@ const API_KEY = `sk-smoke-${suffix}-7788`
 process.env.__SMOKE_KEY = API_KEY
 const providerName = `冒烟模型-${suffix}`
 const personaName = `冒烟人格-${suffix}`
+const worldviewName = `冒烟世界观-${suffix}`
 
 let failure = null
 try {
@@ -197,6 +198,19 @@ try {
   await page.locator('.el-table__row', { hasText: providerName }).waitFor({ state: 'detached', timeout: 10000 })
   ok('删除模型服务成功（需确认）')
 
+  // 7.5 世界观库：新建世界观，作为人格的必选归属
+  await page.getByRole('link', { name: '世界观库' }).click()
+  await page.waitForURL(`${BASE}/worldviews`, { timeout: 10000 })
+  await waitText(page.getByRole('heading', { name: '世界观库', level: 1 }), '世界观库', '世界观库页')
+  await page.getByRole('button', { name: '新增世界观' }).first().click()
+  await dialog.waitFor({ state: 'visible' })
+  await fill(dialog.locator('#wv-name'), worldviewName)
+  await fill(dialog.locator('#wv-content'), '冒烟测试用世界观正文。')
+  await dialog.getByRole('button', { name: '创建世界观' }).click()
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 })
+  await page.locator('.el-table__row', { hasText: worldviewName }).first().waitFor({ state: 'visible', timeout: 10000 })
+  ok('新建世界观成功')
+
   // 8. 人格库：新建、标签规范化、编辑、搜索、删除
   await page.getByRole('link', { name: '人格库' }).click()
   await page.waitForURL(`${BASE}/personas`, { timeout: 10000 })
@@ -204,6 +218,9 @@ try {
   await page.getByRole('button', { name: '新增人格' }).first().click()
   await dialog.waitFor({ state: 'visible' })
   await waitText(dialog.getByText('新增人格'), '新增人格', '新增人格弹窗')
+  await dialog.locator('#persona-worldview').click()
+  await page.locator('.el-select-dropdown__item', { hasText: worldviewName }).first().waitFor({ state: 'visible', timeout: 5000 })
+  await page.locator('.el-select-dropdown__item', { hasText: worldviewName }).first().click()
   await fill(dialog.locator('#persona-name'), personaName)
   await fill(dialog.locator('#persona-title'), '测试身份')
   await fill(dialog.locator('#persona-tags'), '守卫, 测试，守卫')
@@ -248,6 +265,17 @@ try {
   await confirmBox.getByRole('button', { name: '删除', exact: true }).click()
   await page.locator('.el-table__row', { hasText: personaName }).waitFor({ state: 'detached', timeout: 10000 })
   ok('删除人格成功')
+
+  // 清理冒烟世界观
+  await page.getByRole('link', { name: '世界观库' }).click()
+  await page.waitForURL(`${BASE}/worldviews`, { timeout: 10000 })
+  await page.getByRole('button', { name: `删除`, exact: true }).first().click().catch(async () => {
+    await page.locator('.row-action.is-danger').first().click()
+  })
+  await confirmBox.waitFor({ state: 'visible' })
+  await confirmBox.getByRole('button', { name: '删除', exact: true }).click()
+  await page.locator('.el-table__row', { hasText: worldviewName }).waitFor({ state: 'detached', timeout: 10000 })
+  ok('删除空世界观成功')
 
   // 9. 仪表盘：调用日志保留，模型服务与人格已清零
   await page.getByRole('link', { name: '仪表盘' }).click()

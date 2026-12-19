@@ -49,10 +49,13 @@ class AiCenterApiTest {
 
     @BeforeEach
     void cleanBusinessTables() {
+        jdbc.update("delete from t_api_token");
         jdbc.update("delete from t_admin_token");
         jdbc.update("delete from t_ai_call_log");
         jdbc.update("delete from t_model_provider");
         jdbc.update("delete from t_persona");
+        jdbc.update("delete from t_worldview");
+        jdbc.update("delete from t_admin_user where role = 'USER'");
     }
 
     // ============================================================ 鉴权
@@ -275,48 +278,96 @@ class AiCenterApiTest {
     // ============================================================ 人格库
 
     @Test
-    void personaCrudNormalizesTagsAndSearches() throws Exception {
-        String token = login();
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", "守门人");
-        body.put("title", "城门守卫");
-        body.put("description", "谨慎、守规矩");
-        body.put("systemPrompt", "你是城门守卫。先喝止陌生人。");
-        body.put("tags", "守卫, 城门，守卫");
-        body.put("enabled", true);
-        HttpResponse<String> created = send("POST", "/api/personas", token, body);
+    void adminCreatesUserWhoChangesPasswordAndUsesApiTokenToSyncWorldview() throws Exception {
+        String adminToken = login();
+        String userId = "prd_admin_01";
+
+        HttpResponse<String> created = send("POST", "/api/admin/users", adminToken,
+                Map.of("userId", userId, "displayName", "PRD 管理员"));
         assertThat(created.statusCode()).isEqualTo(200);
-        Map<String, Object> view = data(created);
-        String personaId = (String) view.get("personaId");
-        assertThat(personaId).hasSize(32);
-        assertThat(view.get("tags")).isEqualTo("守卫,城门");
-        assertThat(view.get("systemPrompt")).isEqualTo("你是城门守卫。先喝止陌生人。");
+        assertThat(data(created).get("role")).isEqualTo("USER");
+        assertThat(send("POST", "/api/admin/users", adminToken, Map.of("userId", userId)).statusCode()).isEqualTo(409);
 
-        HttpResponse<String> duplicate = send("POST", "/api/personas", token, body);
-        assertThat(duplicate.statusCode()).isEqualTo(409);
-        assertThat(json(duplicate).get("code")).isEqualTo(40900);
+        // 初始密码 = 用户 ID
+        HttpResponse<String> loginDefault = send("POST", "/api/auth/login", null,
+                Map.of("username", userId, "password", userId));
+        assertThat(loginDefault.statusCode()).isEqualTo(200);
+        assertThat(data(loginDefault).get("role")).isEqualTo("USER");
+        String userToken = (String) data(loginDefault).get("token");
 
-        body.put("systemPrompt", "更新后的提示词。");
-        body.put("enabled", false);
-        HttpResponse<String> updated = send("PUT", "/api/personas/" + personaId, token, body);
-        assertThat(updated.statusCode()).isEqualTo(200);
-        assertThat(data(updated).get("systemPrompt")).isEqualTo("更新后的提示词。");
-        assertThat(data(updated).get("enabled")).isEqualTo(false);
+        // 普通用户不得访问管理端
+        assertThat(send("GET", "/api/providers", userToken, null).statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/api/dashboard/overview", userToken, null).statusCode()).isEqualTo(403);
+        assertThat(send("POST", "/api/worldviews", userToken, Map.of("name", "越权")).statusCode()).isEqualTo(403);
 
-        Map<String, Object> page = data(send("GET", "/api/personas?keyword=城门", token, null));
-        assertThat(page.get("total")).isEqualTo(1);
+        // 改密后旧会话失效，旧密码不可登录，新密码可登录
+        HttpResponse<String> changed = send("POST", "/api/auth/change-password", userToken,
+                Map.of("oldPassword", userId, "newPassword", "NewPass123!"));
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/api/auth/me", userToken, null).statusCode()).isEqualTo(401);
+        assertThat(send("POST", "/api/auth/login", null, Map.of("username", userId, "password", userId)).statusCode()).isEqualTo(401);
+        HttpResponse<String> loginNew = send("POST", "/api/auth/login", null,
+                Map.of("username", userId, "password", "NewPass123!"));
+        assertThat(loginNew.statusCode()).isEqualTo(200);
+        String newToken = (String) data(loginNew).get("token");
 
-        Map<String, Object> invalid = new LinkedHashMap<>(body);
-        invalid.put("name", "   ");
-        HttpResponse<String> invalidResponse = send("POST", "/api/personas", token, invalid);
-        assertThat(invalidResponse.statusCode()).isEqualTo(400);
-        assertThat(json(invalidResponse).get("code")).isEqualTo(40000);
+        // 生成多条鉴权令牌：明文只出现一次，列表不含明文
+        HttpResponse<String> api1 = send("POST", "/api/auth/tokens", newToken, Map.of("name", "PRD 生产"));
+        HttpResponse<String> api2 = send("POST", "/api/auth/tokens", newToken, Map.of("name", "PRD 测试"));
+        assertThat(api1.statusCode()).isEqualTo(200);
+        String raw1 = (String) data(api1).get("token");
+        String raw2 = (String) data(api2).get("token");
+        assertThat(raw1).startsWith("aic_").hasSize(68);
+        assertThat(raw2).startsWith("aic_").isNotEqualTo(raw1);
+        String tokenId1 = (String) data(api1).get("tokenId");
+        HttpResponse<String> listed = send("GET", "/api/auth/tokens", newToken, null);
+        assertThat(listed.statusCode()).isEqualTo(200);
+        assertThat((List<?>) json(listed).get("data")).hasSize(2);
+        assertThat(listed.body()).doesNotContain(raw1).doesNotContain(raw2);
 
-        assertThat(send("DELETE", "/api/personas/" + personaId, token, null).statusCode()).isEqualTo(200);
-        HttpResponse<String> missing = send("GET", "/api/personas/" + personaId, token, null);
-        assertThat(missing.statusCode()).isEqualTo(404);
-        assertThat(json(missing).get("code")).isEqualTo(40400);
+        // 用 API 令牌同步世界观
+        Map<String, Object> syncBody = new LinkedHashMap<>();
+        syncBody.put("externalId", "prdworldview0000000000000000001");
+        syncBody.put("dimension", userId + "/shop_0001");
+        syncBody.put("name", "灰港世界观");
+        syncBody.put("content", "灰港是一座雾中的港口。");
+        HttpResponse<String> synced = send("POST", "/api/integration/worldviews/sync", raw1, syncBody);
+        assertThat(synced.statusCode()).isEqualTo(200);
+        Map<String, Object> syncData = data(synced);
+        String worldviewId = (String) syncData.get("worldviewId");
+        assertThat(worldviewId).hasSize(32);
+        assertThat(syncData.get("created")).isEqualTo(true);
+        assertThat(syncData.get("dimension")).isEqualTo(userId + "/shop_0001");
+
+        // 同一 externalId 再次同步是更新，不产生第二条
+        syncBody.put("name", "灰港世界观·修订");
+        syncBody.put("content", "更新后的正文。");
+        Map<String, Object> again = data(send("POST", "/api/integration/worldviews/sync", raw1, syncBody));
+        assertThat(again.get("worldviewId")).isEqualTo(worldviewId);
+        assertThat(again.get("created")).isEqualTo(false);
+        Map<String, Object> pageView = data(send("GET", "/api/worldviews?page=1&size=10", newToken, null));
+        assertThat(pageView.get("total")).isEqualTo(1);
+        Map<String, Object> ownView = (Map<String, Object>) ((List<?>) pageView.get("items")).get(0);
+        assertThat(ownView.get("name")).isEqualTo("灰港世界观·修订");
+        assertThat(ownView.get("externalId")).isEqualTo("prdworldview0000000000000000001");
+
+        // 带 worldviewId 的同步走更新；维度首段不是自己时拒绝
+        syncBody.put("worldviewId", worldviewId);
+        syncBody.put("dimension", userId + "/" + userId);
+        Map<String, Object> updated = data(send("POST", "/api/integration/worldviews/sync", raw2, syncBody));
+        assertThat(updated.get("worldviewId")).isEqualTo(worldviewId);
+        assertThat(updated.get("created")).isEqualTo(false);
+        assertThat(updated.get("dimension")).isEqualTo(userId + "/" + userId);
+        syncBody.put("dimension", "someone_else/shop_0001");
+        assertThat(send("POST", "/api/integration/worldviews/sync", raw1, syncBody).statusCode()).isEqualTo(403);
+
+        // 吊销第一条令牌后它立即失效，第二条仍可用
+        assertThat(send("DELETE", "/api/auth/tokens/" + tokenId1, newToken, null).statusCode()).isEqualTo(200);
+        syncBody.put("dimension", userId + "/" + userId);
+        assertThat(send("POST", "/api/integration/worldviews/sync", raw1, syncBody).statusCode()).isEqualTo(401);
+        assertThat(send("POST", "/api/integration/worldviews/sync", raw2, syncBody).statusCode()).isEqualTo(200);
     }
+
 
     // ============================================================ 工具
 

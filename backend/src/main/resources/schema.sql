@@ -27,6 +27,7 @@ create table if not exists public.t_admin_user (
     username varchar(64),
     password_hash varchar(100),
     display_name varchar(64),
+    role varchar(16),
     enabled int,
     created_at timestamp,
     updated_at timestamp
@@ -37,6 +38,7 @@ comment on column public.t_admin_user.user_id is '管理员ID（32 位十六进�
 comment on column public.t_admin_user.username is '登录用户名（不区分大小写唯一）';
 comment on column public.t_admin_user.password_hash is 'BCrypt 密码哈希';
 comment on column public.t_admin_user.display_name is '显示名称';
+comment on column public.t_admin_user.role is '角色：SUPER_ADMIN=超级管理员，USER=普通用户（对应 PRD 管理员）';
 comment on column public.t_admin_user.enabled is '启用状态：1=启用，0=停用';
 comment on column public.t_admin_user.created_at is '创建时间';
 comment on column public.t_admin_user.updated_at is '最后修改时间';
@@ -79,6 +81,30 @@ create index if not exists idx_t_ai_call_log_created on public.t_ai_call_log (cr
 
 create index if not exists idx_t_ai_call_log_provider on public.t_ai_call_log (provider_id);
 
+-- ======== t-api-token.json ========
+create table if not exists public.t_api_token (
+    token_id varchar(32) not null,
+    user_id varchar(32),
+    name varchar(64),
+    token_hash varchar(64),
+    created_at timestamp,
+    last_used_at timestamp
+);
+
+comment on table public.t_api_token is '用户鉴权令牌（供 PRD 等外部系统调用；可多条，库中只存 SHA-256 摘要）';
+comment on column public.t_api_token.token_id is '令牌记录ID（32 位十六进制）';
+comment on column public.t_api_token.user_id is '所属用户ID（逻辑关联 T_ADMIN_USER.user_id）';
+comment on column public.t_api_token.name is '令牌用途名称';
+comment on column public.t_api_token.token_hash is '令牌明文的 SHA-256 摘要（64 位十六进制）';
+comment on column public.t_api_token.created_at is '创建时间';
+comment on column public.t_api_token.last_used_at is '最近一次使用时间（可空）';
+
+alter table public.t_api_token add constraint if not exists pk_t_api_token primary key (token_id);
+
+create unique index if not exists uq_t_api_token_hash on public.t_api_token (token_hash);
+
+create index if not exists idx_t_api_token_user on public.t_api_token (user_id);
+
 -- ======== t-model-provider.json ========
 create table if not exists public.t_model_provider (
     provider_id varchar(32) not null,
@@ -116,6 +142,8 @@ create index if not exists idx_t_model_provider_updated on public.t_model_provid
 -- ======== t-persona.json ========
 create table if not exists public.t_persona (
     persona_id varchar(32) not null,
+    worldview_id varchar(32),
+    external_id varchar(32),
     name varchar(64),
     title varchar(100),
     description varchar(2000),
@@ -128,7 +156,9 @@ create table if not exists public.t_persona (
 
 comment on table public.t_persona is '人格资产（身份、说明、系统提示词与标签）';
 comment on column public.t_persona.persona_id is '人格ID（32 位十六进制）';
-comment on column public.t_persona.name is '人格名称（不区分大小写唯一）';
+comment on column public.t_persona.worldview_id is '所属世界观ID（逻辑关联 T_WORLDVIEW.worldview_id；应用层必填，一个人格只能挂靠一个世界观）';
+comment on column public.t_persona.external_id is '来源系统人格ID（PRD T_PERSONA.persona_id；手工不存在，可空）';
+comment on column public.t_persona.name is '人格名称（同一世界观内不区分大小写唯一）';
 comment on column public.t_persona.title is '身份或称谓（可空）';
 comment on column public.t_persona.description is '人格说明（可空）';
 comment on column public.t_persona.system_prompt is '系统提示词正文（可空，最长 20000 字）';
@@ -139,6 +169,38 @@ comment on column public.t_persona.updated_at is '最后修改时间';
 
 alter table public.t_persona add constraint if not exists pk_t_persona primary key (persona_id);
 
-create unique index if not exists uq_t_persona_name on public.t_persona (name);
+create unique index if not exists uq_t_persona_worldview_name on public.t_persona (worldview_id, name);
+
+create unique index if not exists uq_t_persona_worldview_external on public.t_persona (worldview_id, external_id);
 
 create index if not exists idx_t_persona_updated on public.t_persona (updated_at);
+
+-- ======== t-worldview.json ========
+create table if not exists public.t_worldview (
+    worldview_id varchar(32) not null,
+    name varchar(200),
+    content varchar(20000),
+    owner_user_id varchar(32),
+    dimension varchar(100),
+    external_id varchar(32),
+    created_at timestamp,
+    updated_at timestamp
+);
+
+comment on table public.t_worldview is '世界观（AI 中心管理或由 PRD 按维度同步；名下可挂多个人格）';
+comment on column public.t_worldview.worldview_id is '世界观ID（32 位十六进制；同步创建时由 AI 中心生成并返回 PRD 保存）';
+comment on column public.t_worldview.name is '世界观名称';
+comment on column public.t_worldview.content is '世界观正文（纯文本，允许 Markdown，可空，最长 20000 字）';
+comment on column public.t_worldview.owner_user_id is '归属用户ID（逻辑关联 T_ADMIN_USER.user_id；PRD 同步时为管理员对应账号）';
+comment on column public.t_worldview.dimension is '归属维度「管理员用户id/店家id」；管理员名下为「管理员用户id/管理员用户id」';
+comment on column public.t_worldview.external_id is '来源系统世界观ID（PRD T_WORLDVIEW.worldview_id；手工新建时为空）';
+comment on column public.t_worldview.created_at is '创建时间';
+comment on column public.t_worldview.updated_at is '最后修改时间';
+
+alter table public.t_worldview add constraint if not exists pk_t_worldview primary key (worldview_id);
+
+create index if not exists idx_t_worldview_owner on public.t_worldview (owner_user_id);
+
+create index if not exists idx_t_worldview_dimension on public.t_worldview (dimension);
+
+create unique index if not exists uq_t_worldview_owner_external on public.t_worldview (owner_user_id, external_id);

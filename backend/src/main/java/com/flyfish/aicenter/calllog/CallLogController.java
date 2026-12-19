@@ -2,6 +2,7 @@ package com.flyfish.aicenter.calllog;
 
 import com.flyfish.aicenter.common.ApiResponse;
 import com.flyfish.aicenter.common.PageResult;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/call-logs")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class CallLogController {
 
     private final CallLogService callLogService;

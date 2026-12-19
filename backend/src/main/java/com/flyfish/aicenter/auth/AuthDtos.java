@@ -16,9 +16,14 @@ public final class AuthDtos {
             @NotBlank(message = "密码不得为空") @Size(max = 128, message = "密码过长") String password) {
     }
 
-    public record LoginView(String token, String username, String expiresAt) {
+    public record LoginView(String token, String userId, String username, String displayName, String role, String expiresAt) {
     }
 
-    public record MeView(String username) {
+    public record MeView(String userId, String username, String displayName, String role) {
+    }
+
+    public record ChangePasswordRequest(
+            @NotBlank(message = "原密码不得为空") @Size(max = 128) String oldPassword,
+            @NotBlank(message = "新密码不得为空") @Size(min = 8, max = 128, message = "新密码长度必须为 8 到 128 位") String newPassword) {
     }
 }

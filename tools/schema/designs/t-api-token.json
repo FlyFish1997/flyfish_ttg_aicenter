@@ -1,0 +1,19 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_API_TOKEN",
+  "tableDesc": "用户鉴权令牌（供 PRD 等外部系统调用；可多条，库中只存 SHA-256 摘要）",
+  "fields": [
+    { "name": "token_id", "desc": "令牌记录ID（32 位十六进制）", "type": "字符型", "length": 32 },
+    { "name": "user_id", "desc": "所属用户ID（逻辑关联 T_ADMIN_USER.user_id）", "type": "字符型", "length": 32 },
+    { "name": "name", "desc": "令牌用途名称", "type": "字符型", "length": 64 },
+    { "name": "token_hash", "desc": "令牌明文的 SHA-256 摘要（64 位十六进制）", "type": "字符型", "length": 64 },
+    { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
+    { "name": "last_used_at", "desc": "最近一次使用时间（可空）", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_api_token", "fields": ["token_id"] },
+  "indexes": [
+    { "name": "uq_t_api_token_hash", "fields": ["token_hash"], "unique": true },
+    { "name": "idx_t_api_token_user", "fields": ["user_id"] }
+  ]
+}

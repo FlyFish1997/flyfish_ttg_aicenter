@@ -29,7 +29,16 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<AuthDtos.MeView> me() {
-        return ApiResponse.ok(new AuthDtos.MeView(authService.currentUsername()));
+        AdminUserEntity user = authService.currentUser();
+        return ApiResponse.ok(new AuthDtos.MeView(user.getUserId(), user.getUsername(),
+                user.getDisplayName() == null ? user.getUsername() : user.getDisplayName(),
+                user.getRole() == null ? Roles.USER : user.getRole()));
+    }
+
+    @PostMapping("/change-password")
+    public ApiResponse<Void> changePassword(@Valid @RequestBody AuthDtos.ChangePasswordRequest request) {
+        authService.changePassword(request.oldPassword(), request.newPassword());
+        return ApiResponse.ok();
     }
 
     @PostMapping("/logout")

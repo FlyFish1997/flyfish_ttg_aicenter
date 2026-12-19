@@ -1,0 +1,22 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_WORLDVIEW",
+  "tableDesc": "世界观（AI 中心管理或由 PRD 按维度同步；名下可挂多个人格）",
+  "fields": [
+    { "name": "worldview_id", "desc": "世界观ID（32 位十六进制；同步创建时由 AI 中心生成并返回 PRD 保存）", "type": "字符型", "length": 32 },
+    { "name": "name", "desc": "世界观名称", "type": "字符型", "length": 200 },
+    { "name": "content", "desc": "世界观正文（纯文本，允许 Markdown，可空，最长 20000 字）", "type": "字符型", "length": 20000 },
+    { "name": "owner_user_id", "desc": "归属用户ID（逻辑关联 T_ADMIN_USER.user_id；PRD 同步时为管理员对应账号）", "type": "字符型", "length": 32 },
+    { "name": "dimension", "desc": "归属维度「管理员用户id/店家id」；管理员名下为「管理员用户id/管理员用户id」", "type": "字符型", "length": 100 },
+    { "name": "external_id", "desc": "来源系统世界观ID（PRD T_WORLDVIEW.worldview_id；手工新建时为空）", "type": "字符型", "length": 32 },
+    { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
+    { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_worldview", "fields": ["worldview_id"] },
+  "indexes": [
+    { "name": "idx_t_worldview_owner", "fields": ["owner_user_id"] },
+    { "name": "idx_t_worldview_dimension", "fields": ["dimension"] },
+    { "name": "uq_t_worldview_owner_external", "fields": ["owner_user_id", "external_id"], "unique": true }
+  ]
+}

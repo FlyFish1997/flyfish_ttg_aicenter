@@ -1,23 +1,36 @@
 import { reactive } from 'vue'
-import { clearSession, getStoredUsername, getToken, saveSession } from '../api/http'
+import { clearSession, getStoredRole, getStoredUserId, getStoredUsername, getStoredDisplayName, getToken, saveSession } from '../api/http'
 
 /**
- * 管理端会话的轻量状态。令牌与用户名存 localStorage；接口失效统一由 http.ts 清空。
+ * 管理端会话状态。角色与用户信息随登录响应保存到 localStorage。
  */
 export const authState = reactive({
   username: getStoredUsername(),
+  userId: getStoredUserId(),
+  displayName: getStoredDisplayName() || getStoredUsername(),
+  role: getStoredRole(),
 })
 
 export function isLoggedIn(): boolean {
   return getToken() !== ''
 }
 
-export function signIn(token: string, username: string): void {
-  saveSession(token, username)
-  authState.username = username
+export function isSuperAdmin(): boolean {
+  return authState.role === 'SUPER_ADMIN'
+}
+
+export function signIn(token: string, user: { userId: string; username: string; displayName: string; role: string }): void {
+  saveSession(token, user)
+  authState.username = user.username
+  authState.userId = user.userId
+  authState.displayName = user.displayName
+  authState.role = user.role
 }
 
 export function signOutLocal(): void {
   clearSession()
   authState.username = ''
+  authState.userId = ''
+  authState.displayName = ''
+  authState.role = ''
 }

@@ -24,9 +24,11 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     private static final String PREFIX = "Bearer ";
 
     private final AuthService authService;
+    private final ApiTokenService apiTokenService;
 
-    public TokenAuthFilter(AuthService authService) {
+    public TokenAuthFilter(AuthService authService, ApiTokenService apiTokenService) {
         this.authService = authService;
+        this.apiTokenService = apiTokenService;
     }
 
     static String extractBearer(HttpServletRequest request) {
@@ -44,9 +46,13 @@ public class TokenAuthFilter extends OncePerRequestFilter {
         String rawToken = extractBearer(request);
         if (rawToken != null) {
             Optional<AdminUserEntity> user = authService.resolve(rawToken);
+            if (user.isEmpty()) {
+                user = apiTokenService.resolveUser(rawToken);
+            }
             if (user.isPresent()) {
+                String role = user.get().getRole() == null ? Roles.USER : user.get().getRole();
                 var authentication = new UsernamePasswordAuthenticationToken(
-                        user.get().getUsername(), null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+                        user.get().getUsername(), null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         }

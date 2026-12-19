@@ -8,6 +8,7 @@
     { "name": "username", "desc": "登录用户名（不区分大小写唯一）", "type": "字符型", "length": 64 },
     { "name": "password_hash", "desc": "BCrypt 密码哈希", "type": "字符型", "length": 100 },
     { "name": "display_name", "desc": "显示名称", "type": "字符型", "length": 64 },
+    { "name": "role", "desc": "角色：SUPER_ADMIN=超级管理员，USER=普通用户（对应 PRD 管理员）", "type": "字符型", "length": 16 },
     { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
     { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
     { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }

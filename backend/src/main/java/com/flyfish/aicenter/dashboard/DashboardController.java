@@ -1,6 +1,7 @@
 package com.flyfish.aicenter.dashboard;
 
 import com.flyfish.aicenter.common.ApiResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/dashboard")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class DashboardController {
 
     private final DashboardService dashboardService;

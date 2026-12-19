@@ -24,6 +24,9 @@ public class AdminUserEntity {
     @Column(name = "display_name", length = 64)
     private String displayName;
 
+    @Column(name = "role", length = 16)
+    private String role;
+
     /** 数据库列是整型 1/0（ctdtutil 的 H2 类型集合不含 boolean），对 Java 层仍暴露布尔语义。 */
     @Column(name = "enabled", nullable = false)
     private int enabled;
@@ -42,6 +45,8 @@ public class AdminUserEntity {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getDisplayName() { return displayName; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
+    public String getRole() { return role; }
+    public void setRole(String role) { this.role = role; }
     public boolean isEnabled() { return enabled == 1; }
     public void setEnabled(boolean enabled) { this.enabled = enabled ? 1 : 0; }
     public LocalDateTime getCreatedAt() { return createdAt; }

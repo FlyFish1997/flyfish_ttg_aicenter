@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { logout } from '../api'
-import { authState, signOutLocal } from '../stores/auth'
+import { authState, isSuperAdmin, signOutLocal } from '../stores/auth'
 import AppIcon from './AppIcon.vue'
 
 const emit = defineEmits<{ navigate: [] }>()
@@ -10,21 +10,25 @@ const route = useRoute()
 const router = useRouter()
 const loggingOut = ref(false)
 
-const items = [
-  { to: '/', label: '仪表盘', icon: 'dashboard' },
-  { to: '/providers', label: '模型服务', icon: 'provider' },
-  { to: '/personas', label: '人格库', icon: 'persona' },
-  { to: '/call-logs', label: '调用日志', icon: 'logs' },
-]
+const items = computed(() => {
+  const admin = isSuperAdmin()
+  return [
+    ...(admin ? [{ to: '/', label: '仪表盘', icon: 'dashboard', admin: true }] : []),
+    ...(admin ? [{ to: '/providers', label: '模型服务', icon: 'provider', admin: true }] : []),
+    { to: '/worldviews', label: '世界观库', icon: 'world', admin: false },
+    ...(admin ? [{ to: '/personas', label: '人格库', icon: 'persona', admin: true }] : []),
+    ...(admin ? [{ to: '/call-logs', label: '调用日志', icon: 'logs', admin: true }] : []),
+    ...(admin ? [{ to: '/users', label: '用户管理', icon: 'users', admin: true }] : []),
+    { to: '/account', label: '账号与令牌', icon: 'key', admin: false },
+  ]
+})
 
 function isActive(to: string): boolean {
   return to === '/' ? route.path === '/' : route.path.startsWith(to)
 }
 
 async function handleLogout(): Promise<void> {
-  if (loggingOut.value) {
-    return
-  }
+  if (loggingOut.value) return
   loggingOut.value = true
   try {
     await logout()
@@ -61,13 +65,7 @@ async function handleLogout(): Promise<void> {
     <nav class="side-nav" aria-label="主导航">
       <ul>
         <li v-for="item in items" :key="item.to">
-          <RouterLink
-            :to="item.to"
-            class="nav-item"
-            :class="{ 'is-active': isActive(item.to) }"
-            :aria-current="isActive(item.to) ? 'page' : undefined"
-            @click="emit('navigate')"
-          >
+          <RouterLink :to="item.to" class="nav-item" :class="{ 'is-active': isActive(item.to) }" :aria-current="isActive(item.to) ? 'page' : undefined" @click="emit('navigate')">
             <AppIcon :name="item.icon" :size="19" />
             <span>{{ item.label }}</span>
           </RouterLink>
@@ -77,19 +75,12 @@ async function handleLogout(): Promise<void> {
 
     <div class="side-foot">
       <div class="side-account">
-        <span class="avatar" aria-hidden="true">{{ (authState.username || 'A').slice(0, 1).toUpperCase() }}</span>
+        <span class="avatar" aria-hidden="true">{{ (authState.displayName || authState.username || 'A').slice(0, 1).toUpperCase() }}</span>
         <span class="account-copy">
-          <strong>{{ authState.username || '管理员' }}</strong>
-          <small>管理员</small>
+          <strong>{{ authState.displayName || authState.username || '管理员' }}</strong>
+          <small>{{ isSuperAdmin() ? '超级管理员' : '用户' }}</small>
         </span>
-        <button
-          type="button"
-          class="icon-button"
-          aria-label="退出登录"
-          title="退出登录"
-          :disabled="loggingOut"
-          @click="handleLogout"
-        >
+        <button type="button" class="icon-button" aria-label="退出登录" title="退出登录" :disabled="loggingOut" @click="handleLogout">
           <AppIcon name="logout" :size="18" />
         </button>
       </div>

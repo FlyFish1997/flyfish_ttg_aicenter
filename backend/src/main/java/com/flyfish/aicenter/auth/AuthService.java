@@ -49,7 +49,9 @@ public class AuthService {
         token.setCreatedAt(now);
         token.setExpiresAt(expiresAt);
         tokenRepository.save(token);
-        return new AuthDtos.LoginView(rawToken, user.getUsername(), Times.format(expiresAt));
+        String role = user.getRole() == null ? Roles.USER : user.getRole();
+        String displayName = user.getDisplayName() == null ? user.getUsername() : user.getDisplayName();
+        return new AuthDtos.LoginView(rawToken, user.getUserId(), user.getUsername(), displayName, role, Times.format(expiresAt));
     }
 
     /**
@@ -77,10 +79,43 @@ public class AuthService {
     }
 
     public String currentUsername() {
+        return currentUser().getUsername();
+    }
+
+    @Transactional(readOnly = true)
+    public AdminUserEntity currentUser() {
         var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
             throw BizException.unauthorized(ErrorCode.UNAUTHORIZED, "未登录或登录已过期");
         }
-        return authentication.getName();
+        return userRepository.findByUsername(authentication.getName()).filter(AdminUserEntity::isEnabled)
+                .orElseThrow(() -> BizException.unauthorized(ErrorCode.UNAUTHORIZED, "未登录或登录已过期"));
+    }
+
+    public boolean isSuperAdmin(AdminUserEntity user) {
+        return Roles.SUPER_ADMIN.equals(user.getRole());
+    }
+
+    public void requireSuperAdmin() {
+        if (!isSuperAdmin(currentUser())) {
+            throw BizException.forbidden("仅超级管理员可以执行该操作");
+        }
+    }
+
+    @Transactional
+    public void changePassword(String oldPassword, String newPassword) {
+        AdminUserEntity user = currentUser();
+        if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
+            throw BizException.badRequest("原密码不正确");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw BizException.badRequest("新密码不得与原密码相同");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+        // 改密后让所有登录会话失效；已签发的 API 鉴权令牌不受影响
+        tokenRepository.deleteByUserId(user.getUserId());
     }
 }

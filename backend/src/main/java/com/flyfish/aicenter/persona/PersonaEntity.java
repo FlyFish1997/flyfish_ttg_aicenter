@@ -18,6 +18,14 @@ public class PersonaEntity {
     @Column(name = "persona_id", length = 32)
     private String personaId;
 
+    /** 所属世界观；应用层必填，一个人格只能挂靠一个世界观。 */
+    @Column(name = "worldview_id", length = 32)
+    private String worldviewId;
+
+    /** 来源系统人格ID（PRD），用于同步幂等；AI 中心不手工创建人格。 */
+    @Column(name = "external_id", length = 32)
+    private String externalId;
+
     @Column(name = "name", length = 64, nullable = false)
     private String name;
 
@@ -45,6 +53,10 @@ public class PersonaEntity {
 
     public String getPersonaId() { return personaId; }
     public void setPersonaId(String personaId) { this.personaId = personaId; }
+    public String getWorldviewId() { return worldviewId; }
+    public void setWorldviewId(String worldviewId) { this.worldviewId = worldviewId; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getTitle() { return title; }

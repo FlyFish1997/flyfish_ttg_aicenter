@@ -9,12 +9,63 @@ export interface PageResult<T> {
 
 export interface LoginView {
   token: string
+  userId: string
   username: string
+  displayName: string
+  role: 'SUPER_ADMIN' | 'USER'
   expiresAt: string
 }
 
 export interface MeView {
+  userId: string
   username: string
+  displayName: string
+  role: 'SUPER_ADMIN' | 'USER'
+}
+
+export interface UserView {
+  userId: string
+  username: string
+  displayName: string
+  role: string
+  enabled: boolean
+  createdAt: string
+}
+
+export interface ApiTokenView {
+  tokenId: string
+  name: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+export interface ApiTokenCreatedView extends ApiTokenView {
+  token: string
+}
+
+export interface PersonaBrief {
+  personaId: string
+  name: string
+  title: string | null
+  enabled: boolean
+}
+
+export interface WorldviewView {
+  worldviewId: string
+  name: string
+  content: string | null
+  dimension: string
+  ownerUserId: string
+  externalId: string | null
+  personaCount: number
+  personas: PersonaBrief[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface WorldviewInput {
+  name: string
+  content: string
 }
 
 export interface ProviderView {
@@ -54,6 +105,8 @@ export interface TestResult {
 
 export interface PersonaView {
   personaId: string
+  worldviewId: string
+  worldviewName: string | null
   name: string
   title: string | null
   description: string | null
@@ -65,6 +118,7 @@ export interface PersonaView {
 }
 
 export interface PersonaInput {
+  worldviewId: string
   name: string
   title: string
   description: string
