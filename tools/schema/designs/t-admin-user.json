@@ -1,0 +1,19 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_ADMIN_USER",
+  "tableDesc": "管理员账号（管理台登录使用）",
+  "fields": [
+    { "name": "user_id", "desc": "管理员ID（32 位十六进制）", "type": "字符型", "length": 32 },
+    { "name": "username", "desc": "登录用户名（不区分大小写唯一）", "type": "字符型", "length": 64 },
+    { "name": "password_hash", "desc": "BCrypt 密码哈希", "type": "字符型", "length": 100 },
+    { "name": "display_name", "desc": "显示名称", "type": "字符型", "length": 64 },
+    { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
+    { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
+    { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_admin_user", "fields": ["user_id"] },
+  "indexes": [
+    { "name": "uq_t_admin_user_username", "fields": ["username"], "unique": true }
+  ]
+}

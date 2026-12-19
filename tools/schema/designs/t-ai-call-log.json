@@ -1,0 +1,24 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_AI_CALL_LOG",
+  "tableDesc": "模型调用日志（服务名与模型名为调用当时的快照）",
+  "fields": [
+    { "name": "log_id", "desc": "调用日志ID（32 位十六进制）", "type": "字符型", "length": 32 },
+    { "name": "provider_id", "desc": "模型服务ID（调用当时的值，服务删除后仍保留，可空）", "type": "字符型", "length": 32 },
+    { "name": "provider_name", "desc": "模型服务名称快照", "type": "字符型", "length": 64 },
+    { "name": "scene", "desc": "调用场景：CONNECTIVITY_TEST 为连通性测试", "type": "字符型", "length": 32 },
+    { "name": "model_name", "desc": "模型名称快照", "type": "字符型", "length": 128 },
+    { "name": "success", "desc": "调用结果：1=成功，0=失败", "type": "整型" },
+    { "name": "latency_ms", "desc": "调用耗时毫秒数（可空）", "type": "整型" },
+    { "name": "http_status", "desc": "上游 HTTP 状态码（连接失败或超时时为空）", "type": "整型" },
+    { "name": "reply_preview", "desc": "模型回复摘要（最长 500 字，可空）", "type": "字符型", "length": 1000 },
+    { "name": "error_message", "desc": "失败原因（最长 1000 字，可空）", "type": "字符型", "length": 1000 },
+    { "name": "created_at", "desc": "记录时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_ai_call_log", "fields": ["log_id"] },
+  "indexes": [
+    { "name": "idx_t_ai_call_log_created", "fields": ["created_at"] },
+    { "name": "idx_t_ai_call_log_provider", "fields": ["provider_id"] }
+  ]
+}

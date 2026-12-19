@@ -1,0 +1,27 @@
+# 构建与依赖
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# 本地运行数据（H2 文件库）
+backend/data/
+data/
+*.mv.db
+*.trace.db
+*.lock.db
+
+# 环境与临时文件
+.sandbox/
+tools/schema/.tmp/
+.env
+.env.*
+.probe/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store

@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8002}
+  # 默认只监听本机回环，明文 HTTP 不出本机。跨机器访问必须由 TLS 反向代理终止 HTTPS，见 docs/HTTPS部署.md。
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: flyfish-aicenter
+  datasource:
+    url: ${AICENTER_DB_URL:jdbc:h2:file:./data/aicenter;AUTO_SERVER=TRUE}
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+
+app:
+  version: 0.1.0-SNAPSHOT
+  admin:
+    username: ${AICENTER_ADMIN_USERNAME:admin}
+    password: ${AICENTER_ADMIN_PASSWORD:admin123}
+    token-ttl-hours: ${AICENTER_TOKEN_TTL_HOURS:12}
+  security:
+    # API 密钥落库加密用的口令。没有开发默认值：必须由启动脚本生成并保管，或显式提供高熵环境变量。
+    field-key: ${AICENTER_FIELD_KEY:}
+
+logging:
+  level:
+    root: INFO
+    com.flyfish.aicenter: INFO

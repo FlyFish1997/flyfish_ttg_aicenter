@@ -1,0 +1,185 @@
+package com.flyfish.aicenter.provider;
+
+import com.flyfish.aicenter.calllog.AiCallLogEntity;
+import com.flyfish.aicenter.calllog.AiCallLogRepository;
+import com.flyfish.aicenter.common.BizException;
+import com.flyfish.aicenter.common.Ids;
+import com.flyfish.aicenter.common.PageResult;
+import com.flyfish.aicenter.common.SecretCipher;
+import com.flyfish.aicenter.common.Times;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 模型服务的管理与连通性测试。
+ */
+@Service
+public class ProviderService {
+
+    public static final String TYPE_OPENAI_COMPATIBLE = "OPENAI_COMPATIBLE";
+    public static final String SCENE_CONNECTIVITY_TEST = "CONNECTIVITY_TEST";
+    private static final String TEST_PROMPT = "请只回复：连接成功";
+    private static final int DEFAULT_TIMEOUT_MS = 15000;
+
+    private final ModelProviderRepository repository;
+    private final AiCallLogRepository callLogRepository;
+    private final SecretCipher secretCipher;
+    private final OpenAiCompatibleClient client;
+
+    public ProviderService(ModelProviderRepository repository, AiCallLogRepository callLogRepository,
+                           SecretCipher secretCipher, OpenAiCompatibleClient client) {
+        this.repository = repository;
+        this.callLogRepository = callLogRepository;
+        this.secretCipher = secretCipher;
+        this.client = client;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ProviderDtos.ProviderView> list(String keyword, Integer page, Integer size) {
+        int p = PageResult.normalizedPage(page);
+        int s = PageResult.normalizedSize(size);
+        Pageable pageable = PageRequest.of(p - 1, s, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        String kw = keyword == null ? "" : keyword.trim();
+        Page<ModelProviderEntity> result = kw.isEmpty()
+                ? repository.findAll(pageable)
+                : repository.findByNameContainingIgnoreCaseOrBaseUrlContainingIgnoreCaseOrModelNameContainingIgnoreCase(
+                        kw, kw, kw, pageable);
+        List<ProviderDtos.ProviderView> items = result.getContent().stream().map(this::toView).toList();
+        return new PageResult<>(items, result.getTotalElements(), p, s);
+    }
+
+    @Transactional(readOnly = true)
+    public ProviderDtos.ProviderView get(String providerId) {
+        return toView(require(providerId));
+    }
+
+    @Transactional
+    public ProviderDtos.ProviderView create(ProviderDtos.ProviderRequest request) {
+        String name = request.name().trim();
+        if (repository.findByNameIgnoreCase(name).isPresent()) {
+            throw BizException.conflict("模型服务名称已存在：" + name);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        ModelProviderEntity entity = new ModelProviderEntity();
+        entity.setProviderId(Ids.newId());
+        applyCommon(entity, request);
+        entity.setTimeoutMs(request.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : request.timeoutMs());
+        entity.setEnabled(request.enabled() == null || request.enabled());
+        String apiKey = clean(request.apiKey());
+        entity.setApiKeyCipher(apiKey == null ? null : secretCipher.encrypt(apiKey));
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        return toView(repository.save(entity));
+    }
+
+    @Transactional
+    public ProviderDtos.ProviderView update(String providerId, ProviderDtos.ProviderRequest request) {
+        ModelProviderEntity entity = require(providerId);
+        String name = request.name().trim();
+        repository.findByNameIgnoreCase(name).ifPresent(other -> {
+            if (!other.getProviderId().equals(providerId)) {
+                throw BizException.conflict("模型服务名称已存在：" + name);
+            }
+        });
+        applyCommon(entity, request);
+        if (request.timeoutMs() != null) {
+            entity.setTimeoutMs(request.timeoutMs());
+        }
+        if (request.enabled() != null) {
+            entity.setEnabled(request.enabled());
+        }
+        String apiKey = clean(request.apiKey());
+        if (apiKey != null) {
+            entity.setApiKeyCipher(secretCipher.encrypt(apiKey));
+        }
+        entity.setUpdatedAt(LocalDateTime.now());
+        return toView(repository.save(entity));
+    }
+
+    @Transactional
+    public void delete(String providerId) {
+        repository.delete(require(providerId));
+    }
+
+    /**
+     * 发起最小对话请求并记录调用日志。上游失败不抛业务异常，返回 success=false。
+     */
+    @Transactional
+    public ProviderDtos.TestResult test(String providerId) {
+        ModelProviderEntity entity = require(providerId);
+        String apiKey = null;
+        String keyError = null;
+        if (entity.getApiKeyCipher() != null && !entity.getApiKeyCipher().isBlank()) {
+            try {
+                apiKey = secretCipher.decrypt(entity.getApiKeyCipher());
+            } catch (RuntimeException e) {
+                keyError = e.getMessage();
+            }
+        }
+        ChatResult result = keyError != null
+                ? ChatResult.failure(null, 0L, keyError)
+                : client.chat(entity, apiKey, TEST_PROMPT);
+
+        LocalDateTime now = LocalDateTime.now();
+        String reply = OpenAiCompatibleClient.truncate(result.reply(), 500);
+        String error = OpenAiCompatibleClient.truncate(result.error(), 1000);
+
+        AiCallLogEntity log = new AiCallLogEntity();
+        log.setLogId(Ids.newId());
+        log.setProviderId(entity.getProviderId());
+        log.setProviderName(entity.getName());
+        log.setScene(SCENE_CONNECTIVITY_TEST);
+        log.setModelName(entity.getModelName());
+        log.setSuccess(result.success());
+        log.setLatencyMs((int) Math.min(Integer.MAX_VALUE, Math.max(0L, result.latencyMs())));
+        log.setHttpStatus(result.httpStatus());
+        log.setReplyPreview(reply);
+        log.setErrorMessage(error);
+        log.setCreatedAt(now);
+        callLogRepository.save(log);
+
+        return new ProviderDtos.TestResult(result.success(), result.latencyMs(), result.httpStatus(),
+                reply, error, log.getLogId(), Times.format(now));
+    }
+
+    private void applyCommon(ModelProviderEntity entity, ProviderDtos.ProviderRequest request) {
+        String type = request.providerType().trim().toUpperCase();
+        if (!TYPE_OPENAI_COMPATIBLE.equals(type)) {
+            throw BizException.badRequest("服务类型只支持 " + TYPE_OPENAI_COMPATIBLE);
+        }
+        entity.setName(request.name().trim());
+        entity.setProviderType(type);
+        entity.setBaseUrl(request.baseUrl().trim().replaceAll("/+$", ""));
+        entity.setModelName(request.modelName().trim());
+        entity.setRemark(clean(request.remark()));
+    }
+
+    private ModelProviderEntity require(String providerId) {
+        return repository.findById(providerId)
+                .orElseThrow(() -> BizException.notFound("模型服务不存在：" + providerId));
+    }
+
+    private ProviderDtos.ProviderView toView(ModelProviderEntity entity) {
+        boolean hasKey = entity.getApiKeyCipher() != null && !entity.getApiKeyCipher().isBlank();
+        // 只回显「是否已配置」。不解密给视图用，不返回任何明文或明文片段。
+        return new ProviderDtos.ProviderView(entity.getProviderId(), entity.getName(), entity.getProviderType(),
+                entity.getBaseUrl(), entity.getModelName(), entity.getTimeoutMs(), entity.isEnabled(),
+                entity.getRemark() == null ? "" : entity.getRemark(), hasKey,
+                Times.format(entity.getCreatedAt()), Times.format(entity.getUpdatedAt()));
+    }
+
+    private static String clean(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

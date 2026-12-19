@@ -1,0 +1,16 @@
+package com.flyfish.aicenter.calllog;
+
+/**
+ * 调用日志视图。字段口径见 docs/接口契约.md §6。
+ */
+public final class CallLogDtos {
+
+    private CallLogDtos() {
+    }
+
+    public record CallLogView(
+            String logId, String providerId, String providerName, String scene, String modelName,
+            boolean success, Integer latencyMs, Integer httpStatus, String replyPreview, String errorMessage,
+            String createdAt) {
+    }
+}

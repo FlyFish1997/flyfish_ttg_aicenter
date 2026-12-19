@@ -1,0 +1,16 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_ADMIN_TOKEN",
+  "tableDesc": "管理员登录令牌（只存 SHA-256 摘要，不存明文）",
+  "fields": [
+    { "name": "token_hash", "desc": "令牌的 SHA-256 摘要（64 位十六进制）", "type": "字符型", "length": 64 },
+    { "name": "user_id", "desc": "所属管理员ID（逻辑关联 T_ADMIN_USER.user_id）", "type": "字符型", "length": 32 },
+    { "name": "expires_at", "desc": "令牌过期时间", "type": "时间戳" },
+    { "name": "created_at", "desc": "令牌签发时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_admin_token", "fields": ["token_hash"] },
+  "indexes": [
+    { "name": "idx_t_admin_token_user", "fields": ["user_id"] }
+  ]
+}

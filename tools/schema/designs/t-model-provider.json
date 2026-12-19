@@ -1,0 +1,24 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_MODEL_PROVIDER",
+  "tableDesc": "模型服务端点（当前仅支持 OpenAI 兼容协议）",
+  "fields": [
+    { "name": "provider_id", "desc": "模型服务ID（32 位十六进制）", "type": "字符型", "length": 32 },
+    { "name": "name", "desc": "服务名称（不区分大小写唯一）", "type": "字符型", "length": 64 },
+    { "name": "provider_type", "desc": "服务类型：当前仅 OPENAI_COMPATIBLE", "type": "字符型", "length": 32 },
+    { "name": "base_url", "desc": "接口根地址（http 或 https，末尾不含斜杠）", "type": "字符型", "length": 512 },
+    { "name": "api_key_cipher", "desc": "API 密钥密文（AES-256-GCM，Base64，可空）", "type": "字符型", "length": 1024 },
+    { "name": "model_name", "desc": "模型名称", "type": "字符型", "length": 128 },
+    { "name": "timeout_ms", "desc": "调用超时毫秒数（1000 到 120000）", "type": "整型" },
+    { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
+    { "name": "remark", "desc": "备注（可空）", "type": "字符型", "length": 500 },
+    { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
+    { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_model_provider", "fields": ["provider_id"] },
+  "indexes": [
+    { "name": "uq_t_model_provider_name", "fields": ["name"], "unique": true },
+    { "name": "idx_t_model_provider_updated", "fields": ["updated_at"] }
+  ]
+}

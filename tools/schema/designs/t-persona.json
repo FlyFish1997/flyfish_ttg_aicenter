@@ -1,0 +1,22 @@
+{
+  "db": "h2",
+  "schema": "public",
+  "table": "T_PERSONA",
+  "tableDesc": "人格资产（身份、说明、系统提示词与标签）",
+  "fields": [
+    { "name": "persona_id", "desc": "人格ID（32 位十六进制）", "type": "字符型", "length": 32 },
+    { "name": "name", "desc": "人格名称（不区分大小写唯一）", "type": "字符型", "length": 64 },
+    { "name": "title", "desc": "身份或称谓（可空）", "type": "字符型", "length": 100 },
+    { "name": "description", "desc": "人格说明（可空）", "type": "字符型", "length": 2000 },
+    { "name": "system_prompt", "desc": "系统提示词正文（可空，最长 20000 字）", "type": "字符型", "length": 20000 },
+    { "name": "tags", "desc": "标签（英文逗号分隔，已去重规范化，可空）", "type": "字符型", "length": 500 },
+    { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
+    { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
+    { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }
+  ],
+  "pk": { "name": "pk_t_persona", "fields": ["persona_id"] },
+  "indexes": [
+    { "name": "uq_t_persona_name", "fields": ["name"], "unique": true },
+    { "name": "idx_t_persona_updated", "fields": ["updated_at"] }
+  ]
+}

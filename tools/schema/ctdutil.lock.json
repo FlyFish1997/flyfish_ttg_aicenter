@@ -1,0 +1,9 @@
+{
+  "_说明": "锚定 AI 中心依赖的 ctdutil 版本。ctdutil 是独立演进的项目，这里只记录版本与入口，不复制源码。升级 ctdutil 时必须先复核生成 DDL 的差异，再更新 expectedVersion。",
+  "tool": "ctdutil",
+  "expectedVersion": "2.2.0",
+  "home": "D:/DISK/CODE/dsh/ctdutil",
+  "entry": "src/cli.js",
+  "targetDb": "h2",
+  "homeEnvOverride": "CTDUTIL_HOME"
+}
