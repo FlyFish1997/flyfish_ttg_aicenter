@@ -118,6 +118,10 @@ export function listPersonas(query: ListQuery = {}): Promise<PageResult<PersonaV
   return request<PageResult<PersonaView>>('/api/personas', { query: params })
 }
 
+export function getPersona(personaId: string): Promise<PersonaView> {
+  return request<PersonaView>(`/api/personas/${personaId}`)
+}
+
 export function createPersona(input: PersonaInput): Promise<PersonaView> {
   return request<PersonaView>('/api/personas', { method: 'POST', body: input })
 }

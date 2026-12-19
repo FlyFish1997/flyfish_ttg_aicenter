@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { createWorldview, deleteWorldview, getWorldview, listWorldviews, updateWorldview } from '../api'
+import { createWorldview, deleteWorldview, getPersona, getWorldview, listWorldviews, updateWorldview } from '../api'
 import { ApiError } from '../api/http'
-import type { WorldviewInput, WorldviewView } from '../api/types'
+import type { PersonaView, WorldviewInput, WorldviewView } from '../api/types'
 import AppIcon from '../components/AppIcon.vue'
 
 /** 世界观与人格都由 PRD 推送；AI 中心只读，不提供新增 / 编辑 / 删除。 */
@@ -17,6 +17,8 @@ const loading = ref(false)
 const error = ref('')
 const detailOpen = ref(false)
 const detail = ref<WorldviewView | null>(null)
+const personaDetailOpen = ref(false)
+const personaDetail = ref<PersonaView | null>(null)
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
 const saving = ref(false)
@@ -45,6 +47,17 @@ async function viewDetail(id: string): Promise<void> {
     detailOpen.value = true
   } catch (e) { ElMessage.error(e instanceof ApiError ? e.message : '读取详情失败') }
 }
+async function viewPersona(personaId: string): Promise<void> {
+  try {
+    personaDetail.value = await getPersona(personaId)
+    personaDetailOpen.value = true
+  } catch (e) { ElMessage.error(e instanceof ApiError ? e.message : '读取人格详情失败') }
+}
+
+function tagList(tags: string | null): string[] {
+  return tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : []
+}
+
 async function save(): Promise<void> {
   if (saving.value) return
   if (!form.name.trim()) { dialogError.value = '请输入世界观名称'; return }
@@ -115,10 +128,38 @@ onMounted(load)
         <dl class="wv-meta"><div><dt>世界观ID</dt><dd>{{ detail.worldviewId }}</dd></div><div><dt>归属维度</dt><dd>{{ detail.dimension }}</dd></div><div><dt>来源</dt><dd>{{ detail.externalId ? 'PRD #' + detail.externalId : 'AI 中心手工创建' }}</dd></div></dl>
         <div class="wv-content">{{ detail.content || '（暂无正文）' }}</div>
         <h3 class="wv-sub">名下人格（{{ detail.personaCount }}）</h3>
-        <div v-if="detail.personas.length" class="wv-personas"><span v-for="p in detail.personas" :key="p.personaId" class="tag-chip">{{ p.name }}{{ p.title ? ' · ' + p.title : '' }}{{ p.enabled ? '' : '（停用）' }}</span></div>
+        <div v-if="detail.personas.length" class="wv-personas">
+          <button v-for="p in detail.personas" :key="p.personaId" type="button" class="wv-persona-btn" :aria-label="`查看人格详情 ${p.name}`" @click="viewPersona(p.personaId)">
+            <strong>{{ p.name }}</strong>
+            <small>{{ p.title || '未填写身份' }}{{ p.enabled ? '' : ' · 停用' }}</small>
+            <AppIcon name="arrow" :size="13" />
+          </button>
+        </div>
         <p v-else class="muted-text">该世界观下还没有人格。</p>
+        <p class="field-hint">点击人格卡片查看完整详情（说明、标签、系统提示词）。</p>
       </template>
       <template #footer><div class="dialog-foot"><button type="button" class="btn-ghost" @click="detailOpen = false">关闭</button></div></template>
+    </el-dialog>
+
+    <el-dialog v-model="personaDetailOpen" :title="personaDetail?.name || '人格详情'" width="720px" append-to-body>
+      <template v-if="personaDetail">
+        <dl class="wv-meta">
+          <div><dt>所属世界观</dt><dd>{{ personaDetail.worldviewName || '—' }}</dd></div>
+          <div><dt>身份 / 定位</dt><dd>{{ personaDetail.title || '—' }}</dd></div>
+          <div><dt>状态</dt><dd>{{ personaDetail.enabled ? '启用' : '停用' }}</dd></div>
+          <div><dt>人格ID</dt><dd>{{ personaDetail.personaId }}</dd></div>
+          <div><dt>创建时间</dt><dd>{{ personaDetail.createdAt }}</dd></div>
+          <div><dt>更新时间</dt><dd>{{ personaDetail.updatedAt }}</dd></div>
+        </dl>
+        <h3 class="wv-sub">标签</h3>
+        <div v-if="tagList(personaDetail.tags).length" class="wv-personas"><span v-for="tag in tagList(personaDetail.tags)" :key="tag" class="tag-chip">{{ tag }}</span></div>
+        <p v-else class="muted-text">未设置标签。</p>
+        <h3 class="wv-sub">人格说明</h3>
+        <div class="wv-content is-short">{{ personaDetail.description || '（暂无说明）' }}</div>
+        <h3 class="wv-sub">系统提示词</h3>
+        <div class="wv-content">{{ personaDetail.systemPrompt || '（暂无系统提示词）' }}</div>
+      </template>
+      <template #footer><div class="dialog-foot"><button type="button" class="btn-ghost" @click="personaDetailOpen = false">关闭</button></div></template>
     </el-dialog>
   </section>
 </template>
@@ -127,7 +168,13 @@ onMounted(load)
 .wv-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
 .wv-meta dt { font-size: 12px; color: var(--muted); }
 .wv-meta dd { margin: 4px 0 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.wv-content { max-height: 260px; overflow: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); white-space: pre-wrap; line-height: 1.8; }
+.wv-content { max-height: 260px; overflow: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+.wv-content.is-short { max-height: 140px; }
 .wv-sub { margin: 20px 0 10px; font-size: 15px; }
 .wv-personas { display: flex; flex-wrap: wrap; gap: 8px; }
+.wv-persona-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; transition: border-color .15s ease, background-color .15s ease; }
+.wv-persona-btn:hover { border-color: var(--green); background: var(--surface-2); }
+.wv-persona-btn strong { font-size: 13px; font-weight: 600; }
+.wv-persona-btn small { font-size: 12px; color: var(--muted); }
+.wv-persona-btn svg { color: var(--green); }
 </style>
