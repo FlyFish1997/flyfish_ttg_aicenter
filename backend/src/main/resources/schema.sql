@@ -146,22 +146,20 @@ create table if not exists public.t_persona (
     external_id varchar(32),
     name varchar(64),
     title varchar(100),
-    description varchar(2000),
-    system_prompt varchar(20000),
+    description varchar(4000),
     tags varchar(500),
     enabled int,
     created_at timestamp,
     updated_at timestamp
 );
 
-comment on table public.t_persona is '人格资产（身份、说明、系统提示词与标签）';
+comment on table public.t_persona is '人格资产（身份、人格介绍与标签；由 PRD 推送）';
 comment on column public.t_persona.persona_id is '人格ID（32 位十六进制）';
 comment on column public.t_persona.worldview_id is '所属世界观ID（逻辑关联 T_WORLDVIEW.worldview_id；应用层必填，一个人格只能挂靠一个世界观）';
 comment on column public.t_persona.external_id is '来源系统人格ID（PRD T_PERSONA.persona_id；手工不存在，可空）';
 comment on column public.t_persona.name is '人格名称（同一世界观内不区分大小写唯一）';
 comment on column public.t_persona.title is '身份或称谓（可空）';
-comment on column public.t_persona.description is '人格说明（可空）';
-comment on column public.t_persona.system_prompt is '系统提示词正文（可空，最长 20000 字）';
+comment on column public.t_persona.description is '人格介绍（可空；同步与送 AI 模型时使用的内容）';
 comment on column public.t_persona.tags is '标签（英文逗号分隔，已去重规范化，可空）';
 comment on column public.t_persona.enabled is '启用状态：1=启用，0=停用';
 comment on column public.t_persona.created_at is '创建时间';

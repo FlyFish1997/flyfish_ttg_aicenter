@@ -110,7 +110,6 @@ export interface PersonaView {
   name: string
   title: string | null
   description: string | null
-  systemPrompt: string | null
   tags: string | null
   enabled: boolean
   createdAt: string
@@ -122,7 +121,6 @@ export interface PersonaInput {
   name: string
   title: string
   description: string
-  systemPrompt: string
   tags: string
   enabled: boolean
 }

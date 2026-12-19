@@ -136,7 +136,7 @@ onMounted(load)
           </button>
         </div>
         <p v-else class="muted-text">该世界观下还没有人格。</p>
-        <p class="field-hint">点击人格卡片查看完整详情（说明、标签、系统提示词）。</p>
+        <p class="field-hint">点击人格卡片查看完整详情（人格介绍与标签）。</p>
       </template>
       <template #footer><div class="dialog-foot"><button type="button" class="btn-ghost" @click="detailOpen = false">关闭</button></div></template>
     </el-dialog>
@@ -154,10 +154,8 @@ onMounted(load)
         <h3 class="wv-sub">标签</h3>
         <div v-if="tagList(personaDetail.tags).length" class="wv-personas"><span v-for="tag in tagList(personaDetail.tags)" :key="tag" class="tag-chip">{{ tag }}</span></div>
         <p v-else class="muted-text">未设置标签。</p>
-        <h3 class="wv-sub">人格说明</h3>
-        <div class="wv-content is-short">{{ personaDetail.description || '（暂无说明）' }}</div>
-        <h3 class="wv-sub">系统提示词</h3>
-        <div class="wv-content">{{ personaDetail.systemPrompt || '（暂无系统提示词）' }}</div>
+        <h3 class="wv-sub">人格介绍</h3>
+        <div class="wv-content is-short">{{ personaDetail.description || '（暂无介绍）' }}</div>
       </template>
       <template #footer><div class="dialog-foot"><button type="button" class="btn-ghost" @click="personaDetailOpen = false">关闭</button></div></template>
     </el-dialog>

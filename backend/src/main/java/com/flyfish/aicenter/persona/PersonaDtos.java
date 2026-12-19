@@ -17,8 +17,7 @@ public final class PersonaDtos {
             @NotBlank(message = "所属世界观ID不得为空") @Size(max = 32) String worldviewId,
             @NotBlank(message = "人格名称不得为空") @Size(max = 64) String name,
             @Size(max = 100) String title,
-            @Size(max = 2000) String description,
-            @Size(max = 20000) String systemPrompt,
+            @Size(max = 4000, message = "人格介绍最长 4000 字") String description,
             @Size(max = 500) String tags,
             Boolean enabled) {
     }
@@ -28,7 +27,7 @@ public final class PersonaDtos {
 
     public record PersonaView(
             String personaId, String worldviewId, String worldviewName,
-            String name, String title, String description, String systemPrompt,
+            String name, String title, String description,
             String tags, boolean enabled, String createdAt, String updatedAt) {
     }
 }

@@ -100,7 +100,6 @@ public class PersonaService {
         entity.setName(name);
         entity.setTitle(clean(request.title()));
         entity.setDescription(clean(request.description()));
-        entity.setSystemPrompt(clean(request.systemPrompt()));
         entity.setTags(normalizeTags(request.tags()));
         entity.setEnabled(request.enabled() == null || request.enabled());
         entity.setUpdatedAt(now);
@@ -131,7 +130,7 @@ public class PersonaService {
         String worldviewName = e.getWorldviewId() == null ? null
                 : worldviewRepository.findById(e.getWorldviewId()).map(WorldviewEntity::getName).orElse(null);
         return new PersonaDtos.PersonaView(e.getPersonaId(), e.getWorldviewId(), worldviewName, e.getName(), e.getTitle(),
-                e.getDescription(), e.getSystemPrompt(), e.getTags(), e.isEnabled(),
+                e.getDescription(), e.getTags(), e.isEnabled(),
                 Times.format(e.getCreatedAt()), Times.format(e.getUpdatedAt()));
     }
 

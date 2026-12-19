@@ -32,11 +32,9 @@ public class PersonaEntity {
     @Column(name = "title", length = 100)
     private String title;
 
-    @Column(name = "description", length = 2000)
+    /** 人格介绍：同步与送 AI 模型时使用的唯一人格文本内容。 */
+    @Column(name = "description", length = 4000)
     private String description;
-
-    @Column(name = "system_prompt", length = 20000)
-    private String systemPrompt;
 
     @Column(name = "tags", length = 500)
     private String tags;
@@ -63,8 +61,6 @@ public class PersonaEntity {
     public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
-    public String getSystemPrompt() { return systemPrompt; }
-    public void setSystemPrompt(String systemPrompt) { this.systemPrompt = systemPrompt; }
     public String getTags() { return tags; }
     public void setTags(String tags) { this.tags = tags; }
     public boolean isEnabled() { return enabled == 1; }

@@ -49,7 +49,7 @@ onMounted(() => { load(); loadWorldviews() })
     <div class="toolbar">
       <form class="toolbar-search" role="search" @submit.prevent="search">
         <label for="persona-search" class="sr-only">搜索人格库</label>
-        <span class="search-field"><AppIcon name="search" :size="17" /><input id="persona-search" v-model="keyword" type="search" placeholder="搜索名称、身份、标签或说明" autocomplete="off" /></span>
+        <span class="search-field"><AppIcon name="search" :size="17" /><input id="persona-search" v-model="keyword" type="search" placeholder="搜索名称、身份、标签或人格介绍" autocomplete="off" /></span>
         <el-select v-model="worldviewId" placeholder="全部世界观" clearable style="width: 190px" aria-label="按世界观筛选" @change="search">
           <el-option v-for="w in worldviews" :key="w.worldviewId" :label="w.name" :value="w.worldviewId" />
         </el-select>
@@ -64,8 +64,7 @@ onMounted(() => { load(); loadWorldviews() })
         <el-table-column label="人格" min-width="168"><template #default="{ row }"><div class="cell-main"><strong>{{ row.name }}</strong><small v-if="row.title">{{ row.title }}</small></div></template></el-table-column>
         <el-table-column label="所属世界观" min-width="160"><template #default="{ row }"><span :class="{ 'muted-text': !row.worldviewName }">{{ row.worldviewName || '—' }}</span></template></el-table-column>
         <el-table-column label="标签" min-width="150"><template #default="{ row }"><div v-if="tagList(row.tags).length" class="tag-row"><span v-for="tag in tagList(row.tags)" :key="tag" class="tag-chip">{{ tag }}</span></div><span v-else class="muted-text">—</span></template></el-table-column>
-        <el-table-column label="说明" min-width="190" show-overflow-tooltip><template #default="{ row }"><span :class="{ 'muted-text': !row.description }">{{ row.description || '—' }}</span></template></el-table-column>
-        <el-table-column label="系统提示词" min-width="190" show-overflow-tooltip><template #default="{ row }"><span v-if="row.systemPrompt">{{ row.systemPrompt }}</span><span v-else class="muted-text">未填写</span></template></el-table-column>
+        <el-table-column label="人格介绍" min-width="260" show-overflow-tooltip><template #default="{ row }"><span :class="{ 'muted-text': !row.description }">{{ row.description || '—' }}</span></template></el-table-column>
         <el-table-column label="状态" width="86"><template #default="{ row }"><span class="tag-chip" :class="{ 'muted-text': !row.enabled }">{{ row.enabled ? '启用' : '停用' }}</span></template></el-table-column>
         <el-table-column prop="updatedAt" label="更新时间" width="168" />
         <el-table-column label="操作" width="96" fixed="right">
@@ -91,10 +90,8 @@ onMounted(() => { load(); loadWorldviews() })
         <h3 class="detail-sub">标签</h3>
         <div v-if="tagList(detail.tags).length" class="tag-row"><span v-for="tag in tagList(detail.tags)" :key="tag" class="tag-chip">{{ tag }}</span></div>
         <p v-else class="muted-text">未设置标签。</p>
-        <h3 class="detail-sub">人格说明</h3>
-        <div class="detail-box is-short">{{ detail.description || '（暂无说明）' }}</div>
-        <h3 class="detail-sub">系统提示词</h3>
-        <div class="detail-box">{{ detail.systemPrompt || '（暂无系统提示词）' }}</div>
+        <h3 class="detail-sub">人格介绍</h3>
+        <div class="detail-box">{{ detail.description || '（暂无介绍）' }}</div>
       </template>
       <template #footer><div class="dialog-foot"><button type="button" class="btn-ghost" @click="detailOpen = false">关闭</button></div></template>
     </el-dialog>
