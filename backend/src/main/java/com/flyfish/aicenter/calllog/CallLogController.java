@@ -26,7 +26,8 @@ public class CallLogController {
     public ApiResponse<PageResult<CallLogDtos.CallLogView>> list(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) Boolean success) {
-        return ApiResponse.ok(callLogService.list(page, size, success));
+            @RequestParam(required = false) Boolean success,
+            @RequestParam(required = false) String scene) {
+        return ApiResponse.ok(callLogService.list(page, size, success, scene));
     }
 }

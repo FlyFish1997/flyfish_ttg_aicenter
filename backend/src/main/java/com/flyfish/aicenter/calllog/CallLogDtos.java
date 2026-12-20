@@ -10,6 +10,7 @@ public final class CallLogDtos {
 
     public record CallLogView(
             String logId, String providerId, String providerName, String scene, String modelName,
+            String requestId, String campaignId, String personaId, String toolName,
             boolean success, Integer latencyMs, Integer httpStatus, String replyPreview, String errorMessage,
             String createdAt) {
     }

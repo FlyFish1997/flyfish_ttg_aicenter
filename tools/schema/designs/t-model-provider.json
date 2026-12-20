@@ -12,6 +12,7 @@
     { "name": "model_name", "desc": "模型名称", "type": "字符型", "length": 128 },
     { "name": "timeout_ms", "desc": "调用超时毫秒数（1000 到 120000）", "type": "整型" },
     { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
+    { "name": "decision_default", "desc": "决策默认模型标记：1=是，0=否；仅已启用的服务可标记，同一时刻至多一条", "type": "整型" },
     { "name": "remark", "desc": "备注（可空）", "type": "字符型", "length": 500 },
     { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
     { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }

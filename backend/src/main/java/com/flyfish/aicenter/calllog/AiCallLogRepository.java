@@ -12,6 +12,10 @@ public interface AiCallLogRepository extends JpaRepository<AiCallLogEntity, Stri
     /** 数据库列 success 是整型 1/0，按整数查询。 */
     Page<AiCallLogEntity> findBySuccess(int success, Pageable pageable);
 
+    Page<AiCallLogEntity> findByScene(String scene, Pageable pageable);
+
+    Page<AiCallLogEntity> findBySceneAndSuccess(String scene, int success, Pageable pageable);
+
     List<AiCallLogEntity> findTop8ByOrderByCreatedAtDesc();
 
     long countBySuccess(int success);

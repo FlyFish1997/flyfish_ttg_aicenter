@@ -76,6 +76,7 @@ export interface ProviderView {
   modelName: string
   timeoutMs: number
   enabled: boolean
+  decisionDefault: boolean
   remark: string
   hasApiKey: boolean
   createdAt: string
@@ -90,6 +91,7 @@ export interface ProviderInput {
   modelName: string
   timeoutMs: number
   enabled: boolean
+  decisionDefault: boolean
   remark: string
 }
 
@@ -131,6 +133,10 @@ export interface CallLogView {
   providerName: string | null
   scene: string
   modelName: string | null
+  requestId: string | null
+  campaignId: string | null
+  personaId: string | null
+  toolName: string | null
   success: boolean
   latencyMs: number | null
   httpStatus: number | null

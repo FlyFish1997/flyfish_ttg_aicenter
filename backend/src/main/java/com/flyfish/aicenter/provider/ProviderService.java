@@ -3,6 +3,7 @@ package com.flyfish.aicenter.provider;
 import com.flyfish.aicenter.calllog.AiCallLogEntity;
 import com.flyfish.aicenter.calllog.AiCallLogRepository;
 import com.flyfish.aicenter.common.BizException;
+import com.flyfish.aicenter.common.ErrorCode;
 import com.flyfish.aicenter.common.Ids;
 import com.flyfish.aicenter.common.PageResult;
 import com.flyfish.aicenter.common.SecretCipher;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,16 +68,25 @@ public class ProviderService {
         if (repository.findByNameIgnoreCase(name).isPresent()) {
             throw BizException.conflict("模型服务名称已存在：" + name);
         }
+        boolean enabled = request.enabled() == null || request.enabled();
+        boolean decisionDefault = Boolean.TRUE.equals(request.decisionDefault());
+        if (decisionDefault && !enabled) {
+            throw BizException.badRequest("停用的模型服务不能设为决策默认模型");
+        }
         LocalDateTime now = LocalDateTime.now();
         ModelProviderEntity entity = new ModelProviderEntity();
         entity.setProviderId(Ids.newId());
         applyCommon(entity, request);
         entity.setTimeoutMs(request.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : request.timeoutMs());
-        entity.setEnabled(request.enabled() == null || request.enabled());
+        entity.setEnabled(enabled);
+        entity.setDecisionDefault(decisionDefault);
         String apiKey = clean(request.apiKey());
         entity.setApiKeyCipher(apiKey == null ? null : secretCipher.encrypt(apiKey));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
+        if (decisionDefault) {
+            repository.clearOtherDecisionDefaults(entity.getProviderId(), now);
+        }
         return toView(repository.save(entity));
     }
 
@@ -89,6 +100,17 @@ public class ProviderService {
             }
         });
         applyCommon(entity, request);
+        boolean effectiveEnabled = request.enabled() != null ? request.enabled() : entity.isEnabled();
+        boolean effectiveDefault = request.decisionDefault() != null
+                ? request.decisionDefault()
+                : entity.isDecisionDefault();
+        if (effectiveDefault && !effectiveEnabled) {
+            if (Boolean.TRUE.equals(request.decisionDefault())) {
+                throw BizException.badRequest("停用的模型服务不能设为决策默认模型");
+            }
+            // 停用原先的决策默认模型：自动清除标记，直到管理员重新指定。
+            effectiveDefault = false;
+        }
         if (request.timeoutMs() != null) {
             entity.setTimeoutMs(request.timeoutMs());
         }
@@ -99,13 +121,44 @@ public class ProviderService {
         if (apiKey != null) {
             entity.setApiKeyCipher(secretCipher.encrypt(apiKey));
         }
-        entity.setUpdatedAt(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        if (effectiveDefault) {
+            repository.clearOtherDecisionDefaults(providerId, now);
+        }
+        entity.setDecisionDefault(effectiveDefault);
+        entity.setUpdatedAt(now);
         return toView(repository.save(entity));
     }
 
     @Transactional
     public void delete(String providerId) {
         repository.delete(require(providerId));
+    }
+
+    /**
+     * 读取决策默认模型并解密密钥。无可用默认模型返回 50200（HTTP 502），由决策接口统一包装。
+     * 密钥无法解密时不在此处抛异常：返回 keyError，由决策服务记录失败调用日志后再报错。
+     */
+    @Transactional(readOnly = true)
+    public DecisionTarget resolveDecisionTarget() {
+        ModelProviderEntity provider = repository.findFirstByDecisionDefaultAndEnabled(1, 1)
+                .filter(e -> TYPE_OPENAI_COMPATIBLE.equals(e.getProviderType()))
+                .orElseThrow(() -> new BizException(ErrorCode.MODEL_FAILED,
+                        "未配置可用的决策默认模型", HttpStatus.BAD_GATEWAY));
+        String apiKey = null;
+        String keyError = null;
+        if (provider.getApiKeyCipher() != null && !provider.getApiKeyCipher().isBlank()) {
+            try {
+                apiKey = secretCipher.decrypt(provider.getApiKeyCipher());
+            } catch (RuntimeException e) {
+                keyError = "决策默认模型的 API 密钥无法解密";
+            }
+        }
+        return new DecisionTarget(provider, apiKey, keyError);
+    }
+
+    /** 决策默认模型的解析结果。apiKeyPlain 可能为空；keyError 非空表示密钥解密失败。 */
+    public record DecisionTarget(ModelProviderEntity provider, String apiKeyPlain, String keyError) {
     }
 
     /**
@@ -171,6 +224,7 @@ public class ProviderService {
         // 只回显「是否已配置」。不解密给视图用，不返回任何明文或明文片段。
         return new ProviderDtos.ProviderView(entity.getProviderId(), entity.getName(), entity.getProviderType(),
                 entity.getBaseUrl(), entity.getModelName(), entity.getTimeoutMs(), entity.isEnabled(),
+                entity.isDecisionDefault(),
                 entity.getRemark() == null ? "" : entity.getRemark(), hasKey,
                 Times.format(entity.getCreatedAt()), Times.format(entity.getUpdatedAt()));
     }

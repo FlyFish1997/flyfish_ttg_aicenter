@@ -145,6 +145,13 @@ try {
   await shot('03-providers')
   ok('新建模型服务成功，列表只显示已配置且页面无密钥明文或片段')
 
+  // 3.5 决策默认模型标记：已启用服务可标记，标记后开关的无障碍名称变为「取消…」
+  // Element Plus 的 role=switch 落在隐藏的 checkbox input 上，可见可点的是外层 .el-switch；该行两个开关依次为「启用」「决策默认」。
+  const providerRowSwitches = page.locator('.el-table__row', { hasText: providerName }).first().locator('.el-switch')
+  await providerRowSwitches.nth(1).click()
+  await page.getByRole('switch', { name: `取消决策默认模型 ${providerName}` }).waitFor({ state: 'attached', timeout: 10000 })
+  ok('模型服务可标记为决策默认模型')
+
   // 4. 连通性测试（真实请求本机桩）
   await page.getByRole('button', { name: `测试 ${providerName}` }).click()
   const banner = page.locator('.test-banner')
@@ -185,8 +192,14 @@ try {
   await firstLogRow.waitFor({ state: 'visible', timeout: 10000 })
   const logText = await firstLogRow.innerText()
   assert.ok(logText.includes('连通性测试') && logText.includes('成功'), '日志行应显示场景与成功')
+  await page.getByRole('button', { name: '连通性测试', exact: true }).click()
+  await page.locator('.el-table__row', { hasText: providerName }).first().waitFor({ state: 'visible', timeout: 10000 })
+  await page.getByRole('button', { name: '决策调用', exact: true }).click()
+  await waitText(page.locator('.empty-title'), '还没有调用日志', '决策日志筛选空态')
+  await page.getByRole('button', { name: '全部场景', exact: true }).click()
+  await page.locator('.el-table__row', { hasText: providerName }).first().waitFor({ state: 'visible', timeout: 10000 })
   await shot('05-call-logs')
-  ok('调用日志显示真实测试记录且不含密钥')
+  ok('调用日志显示真实测试记录、可按场景筛选且不含密钥')
 
   // 7. 删除模型服务，日志保留
   await page.getByRole('link', { name: '模型服务' }).click()
@@ -198,85 +211,16 @@ try {
   await page.locator('.el-table__row', { hasText: providerName }).waitFor({ state: 'detached', timeout: 10000 })
   ok('删除模型服务成功（需确认）')
 
-  // 7.5 世界观库：新建世界观，作为人格的必选归属
+  // 7.5 世界观库与人格库：当前版本为只读展示（内容由 PRD 推送）
   await page.getByRole('link', { name: '世界观库' }).click()
   await page.waitForURL(`${BASE}/worldviews`, { timeout: 10000 })
   await waitText(page.getByRole('heading', { name: '世界观库', level: 1 }), '世界观库', '世界观库页')
-  await page.getByRole('button', { name: '新增世界观' }).first().click()
-  await dialog.waitFor({ state: 'visible' })
-  await fill(dialog.locator('#wv-name'), worldviewName)
-  await fill(dialog.locator('#wv-content'), '冒烟测试用世界观正文。')
-  await dialog.getByRole('button', { name: '创建世界观' }).click()
-  await dialog.waitFor({ state: 'hidden', timeout: 10000 })
-  await page.locator('.el-table__row', { hasText: worldviewName }).first().waitFor({ state: 'visible', timeout: 10000 })
-  ok('新建世界观成功')
-
-  // 8. 人格库：新建、标签规范化、编辑、搜索、删除
+  await waitText(page.locator('.empty-title'), '还没有世界观', '世界观空态')
   await page.getByRole('link', { name: '人格库' }).click()
   await page.waitForURL(`${BASE}/personas`, { timeout: 10000 })
   await waitText(page.getByRole('heading', { name: '人格库', level: 1 }), '人格库', '人格库页')
-  await page.getByRole('button', { name: '新增人格' }).first().click()
-  await dialog.waitFor({ state: 'visible' })
-  await waitText(dialog.getByText('新增人格'), '新增人格', '新增人格弹窗')
-  await dialog.locator('#persona-worldview').click()
-  await page.locator('.el-select-dropdown__item', { hasText: worldviewName }).first().waitFor({ state: 'visible', timeout: 5000 })
-  await page.locator('.el-select-dropdown__item', { hasText: worldviewName }).first().click()
-  await fill(dialog.locator('#persona-name'), personaName)
-  await fill(dialog.locator('#persona-title'), '测试身份')
-  await fill(dialog.locator('#persona-tags'), '守卫, 测试，守卫')
-  await fill(dialog.locator('#persona-description'), '冒烟测试用的人格说明。')
-  await fill(dialog.locator('#persona-prompt'), '你是城门守卫。先喝止陌生人，再询问来意。')
-  await shot('06-persona-dialog')
-  await dialog.getByRole('button', { name: '创建人格' }).click()
-  await dialog.waitFor({ state: 'hidden', timeout: 10000 })
-  const personaRow = page.locator('.el-table__row', { hasText: personaName }).first()
-  await personaRow.waitFor({ state: 'visible', timeout: 10000 })
-  const personaText = await personaRow.innerText()
-  assert.ok(personaText.includes('测试身份'), '应显示身份')
-  assert.ok(personaText.includes('守卫') && personaText.includes('测试'), '应显示标签')
-  const chips = await personaRow.locator('.tag-chip').allInnerTexts()
-  assert.deepEqual(chips, ['守卫', '测试'], '标签应去重并规范为英文逗号')
-  await shot('07-personas')
-  ok('新建人格成功，标签去重规范化')
-
-  await page.getByRole('button', { name: `编辑 ${personaName}` }).click()
-  await dialog.waitFor({ state: 'visible' })
-  await waitText(dialog.getByText('编辑人格'), '编辑人格', '编辑人格弹窗')
-  await fill(dialog.locator('#persona-title'), '城门守卫')
-  await fill(dialog.locator('#persona-prompt'), '你是城门守卫。日落之后不开城门。')
-  await dialog.getByRole('button', { name: '保存修改' }).click()
-  await dialog.waitFor({ state: 'hidden', timeout: 10000 })
-  await waitText(personaRow, '城门守卫', '更新后的身份')
-  ok('编辑人格成功')
-
-  // 搜索
-  await fill(page.locator('#persona-search'), '城门')
-  await page.locator('#persona-search').press('Enter')
-  await page.waitForTimeout(500)
-  const searchRow = page.locator('.el-table__row', { hasText: personaName }).first()
-  await searchRow.waitFor({ state: 'visible', timeout: 10000 })
-  await page.getByRole('button', { name: '清除', exact: true }).click()
-  await page.waitForTimeout(400)
-  ok('人格关键词搜索与清除可用')
-
-  // 删除人格
-  await page.getByRole('button', { name: `删除 ${personaName}` }).click()
-  await confirmBox.waitFor({ state: 'visible' })
-  await confirmBox.getByRole('button', { name: '删除', exact: true }).click()
-  await page.locator('.el-table__row', { hasText: personaName }).waitFor({ state: 'detached', timeout: 10000 })
-  ok('删除人格成功')
-
-  // 清理冒烟世界观
-  await page.getByRole('link', { name: '世界观库' }).click()
-  await page.waitForURL(`${BASE}/worldviews`, { timeout: 10000 })
-  await page.getByRole('button', { name: `删除`, exact: true }).first().click().catch(async () => {
-    await page.locator('.row-action.is-danger').first().click()
-  })
-  await confirmBox.waitFor({ state: 'visible' })
-  await confirmBox.getByRole('button', { name: '删除', exact: true }).click()
-  await page.locator('.el-table__row', { hasText: worldviewName }).waitFor({ state: 'detached', timeout: 10000 })
-  ok('删除空世界观成功')
-
+  await waitText(page.locator('.empty-title'), '还没有人格', '人格空态')
+  ok('世界观库与人格库只读展示可打开（临时库为空态）')
   // 9. 仪表盘：调用日志保留，模型服务与人格已清零
   await page.getByRole('link', { name: '仪表盘' }).click()
   await page.waitForURL(`${BASE}/`, { timeout: 10000 })

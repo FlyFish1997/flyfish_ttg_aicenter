@@ -30,6 +30,18 @@ public class AiCallLogEntity {
     @Column(name = "model_name", length = 128)
     private String modelName;
 
+    @Column(name = "request_id", length = 64)
+    private String requestId;
+
+    @Column(name = "campaign_id", length = 64)
+    private String campaignId;
+
+    @Column(name = "persona_id", length = 32)
+    private String personaId;
+
+    @Column(name = "tool_name", length = 64)
+    private String toolName;
+
     /** 数据库列是整型 1/0（ctdtutil 的 H2 类型集合不含 boolean），对 Java 层仍暴露布尔语义。 */
     @Column(name = "success", nullable = false)
     private int success;
@@ -60,6 +72,14 @@ public class AiCallLogEntity {
     public void setScene(String scene) { this.scene = scene; }
     public String getModelName() { return modelName; }
     public void setModelName(String modelName) { this.modelName = modelName; }
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String requestId) { this.requestId = requestId; }
+    public String getCampaignId() { return campaignId; }
+    public void setCampaignId(String campaignId) { this.campaignId = campaignId; }
+    public String getPersonaId() { return personaId; }
+    public void setPersonaId(String personaId) { this.personaId = personaId; }
+    public String getToolName() { return toolName; }
+    public void setToolName(String toolName) { this.toolName = toolName; }
     public boolean isSuccess() { return success == 1; }
     public void setSuccess(boolean success) { this.success = success ? 1 : 0; }
     public Integer getLatencyMs() { return latencyMs; }

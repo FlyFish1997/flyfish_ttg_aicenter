@@ -40,6 +40,10 @@ public class ModelProviderEntity {
     @Column(name = "enabled", nullable = false)
     private int enabled;
 
+    /** 是否被管理员标记为决策默认模型。同一时刻至多一条；只有已启用的服务可以被标记。 */
+    @Column(name = "decision_default", nullable = false)
+    private int decisionDefault;
+
     @Column(name = "remark", length = 500)
     private String remark;
 
@@ -65,6 +69,8 @@ public class ModelProviderEntity {
     public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
     public boolean isEnabled() { return enabled == 1; }
     public void setEnabled(boolean enabled) { this.enabled = enabled ? 1 : 0; }
+    public boolean isDecisionDefault() { return decisionDefault == 1; }
+    public void setDecisionDefault(boolean decisionDefault) { this.decisionDefault = decisionDefault ? 1 : 0; }
     public String getRemark() { return remark; }
     public void setRemark(String remark) { this.remark = remark; }
     public LocalDateTime getCreatedAt() { return createdAt; }

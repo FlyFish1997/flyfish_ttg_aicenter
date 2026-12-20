@@ -32,7 +32,9 @@ const successRate = computed(() => {
 })
 
 function sceneLabel(scene: string): string {
-  return scene === 'CONNECTIVITY_TEST' ? '连通性测试' : scene
+  if (scene === 'CONNECTIVITY_TEST') return '连通性测试'
+  if (scene === 'DECISION') return '决策调用'
+  return scene
 }
 
 function duration(ms: number | null): string {

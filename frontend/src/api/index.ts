@@ -139,6 +139,7 @@ export interface CallLogQuery {
   page?: number
   size?: number
   success?: boolean | null
+  scene?: string | null
 }
 
 export function listCallLogs(query: CallLogQuery = {}): Promise<PageResult<CallLogView>> {
@@ -148,6 +149,9 @@ export function listCallLogs(query: CallLogQuery = {}): Promise<PageResult<CallL
   }
   if (query.success === true || query.success === false) {
     params.success = query.success
+  }
+  if (query.scene) {
+    params.scene = query.scene
   }
   return request<PageResult<CallLogView>>('/api/call-logs', { query: params })
 }

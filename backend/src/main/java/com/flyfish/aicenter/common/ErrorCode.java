@@ -12,6 +12,10 @@ public final class ErrorCode {
     public static final int NOT_FOUND = 40400;
     public static final int CONFLICT = 40900;
     public static final int INTERNAL = 50000;
+    /** 决策调用：模型服务不可用、模型调用失败或没有返回可解析的工具调用。 */
+    public static final int MODEL_FAILED = 50200;
+    /** 决策调用：aicenter 调用模型超时。 */
+    public static final int MODEL_TIMEOUT = 50400;
 
     private ErrorCode() {
     }

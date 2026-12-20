@@ -33,6 +33,9 @@ app:
   security:
     # API 密钥落库加密用的口令。没有开发默认值：必须由启动脚本生成并保管，或显式提供高熵环境变量。
     field-key: ${AICENTER_FIELD_KEY:}
+  decision:
+    # 决策调用专用的模型超时（毫秒）。默认 50 秒，必须小于 PRD 请求超时（默认 60 秒）。
+    timeout-ms: ${AICENTER_DECISION_TIMEOUT_MS:50000}
 
 logging:
   level:
