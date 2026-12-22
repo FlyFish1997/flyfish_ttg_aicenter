@@ -5,6 +5,8 @@ import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,5 +33,11 @@ public class AdminUserController {
     @PostMapping
     public ApiResponse<AdminUserDtos.UserView> create(@Valid @RequestBody AdminUserDtos.CreateUserRequest request) {
         return ApiResponse.ok(userService.create(request));
+    }
+
+    @PutMapping("/{userId}/quota")
+    public ApiResponse<AdminUserDtos.UserView> updateQuota(@PathVariable String userId,
+                                                           @RequestBody AdminUserDtos.QuotaRequest request) {
+        return ApiResponse.ok(userService.updateQuota(userId, request));
     }
 }

@@ -11,6 +11,8 @@ public final class ErrorCode {
     public static final int FORBIDDEN = 40300;
     public static final int NOT_FOUND = 40400;
     public static final int CONFLICT = 40900;
+    /** 用户累计调用次数或 Token 用量达到管理员设置的额度。 */
+    public static final int QUOTA_EXCEEDED = 42900;
     public static final int INTERNAL = 50000;
     /** 决策调用：模型服务不可用、模型调用失败或没有返回可解析的工具调用。 */
     public static final int MODEL_FAILED = 50200;

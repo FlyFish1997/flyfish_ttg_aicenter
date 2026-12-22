@@ -29,6 +29,8 @@ create table if not exists public.t_admin_user (
     display_name varchar(64),
     role varchar(16),
     enabled int,
+    call_limit int,
+    token_limit int,
     created_at timestamp,
     updated_at timestamp
 );
@@ -40,6 +42,8 @@ comment on column public.t_admin_user.password_hash is 'BCrypt 密码哈希';
 comment on column public.t_admin_user.display_name is '显示名称';
 comment on column public.t_admin_user.role is '角色：SUPER_ADMIN=超级管理员，USER=普通用户（对应 PRD 管理员）';
 comment on column public.t_admin_user.enabled is '启用状态：1=启用，0=停用';
+comment on column public.t_admin_user.call_limit is '累计调用次数上限（空=不限；0=不允许调用；按归属该用户的模型调用日志条数计）';
+comment on column public.t_admin_user.token_limit is '累计 Token 用量上限（空=不限；0=不允许调用；按归属该用户的已上报 total_tokens 合计计）';
 comment on column public.t_admin_user.created_at is '创建时间';
 comment on column public.t_admin_user.updated_at is '最后修改时间';
 
@@ -54,6 +58,7 @@ create table if not exists public.t_ai_call_log (
     provider_name varchar(64),
     scene varchar(32),
     model_name varchar(128),
+    user_id varchar(32),
     request_id varchar(64),
     campaign_id varchar(64),
     persona_id varchar(32),
@@ -61,6 +66,9 @@ create table if not exists public.t_ai_call_log (
     success int,
     latency_ms int,
     http_status int,
+    prompt_tokens int,
+    completion_tokens int,
+    total_tokens int,
     reply_preview varchar(1000),
     error_message varchar(1000),
     created_at timestamp
@@ -72,6 +80,7 @@ comment on column public.t_ai_call_log.provider_id is '模型服务ID（调用�
 comment on column public.t_ai_call_log.provider_name is '模型服务名称快照';
 comment on column public.t_ai_call_log.scene is '调用场景：CONNECTIVITY_TEST 为连通性测试，DECISION 为决策调用';
 comment on column public.t_ai_call_log.model_name is '模型名称快照';
+comment on column public.t_ai_call_log.user_id is '调用归属用户ID（取发起调用的登录用户或 API 令牌所属用户；升级前的历史记录为空）';
 comment on column public.t_ai_call_log.request_id is '决策请求ID（决策调用时由 PRD 传入；连通性测试为空）';
 comment on column public.t_ai_call_log.campaign_id is '决策所属战役ID（仅决策调用记录）';
 comment on column public.t_ai_call_log.persona_id is '决策人格ID（仅决策调用记录）';
@@ -79,6 +88,9 @@ comment on column public.t_ai_call_log.tool_name is '模型返回的工具名（
 comment on column public.t_ai_call_log.success is '调用结果：1=成功，0=失败';
 comment on column public.t_ai_call_log.latency_ms is '调用耗时毫秒数（可空）';
 comment on column public.t_ai_call_log.http_status is '上游 HTTP 状态码（连接失败或超时时为空）';
+comment on column public.t_ai_call_log.prompt_tokens is '输入 Token 数（上游 usage.prompt_tokens；未上报时为空）';
+comment on column public.t_ai_call_log.completion_tokens is '输出 Token 数（上游 usage.completion_tokens；未上报时为空）';
+comment on column public.t_ai_call_log.total_tokens is '合计 Token 数（上游 usage.total_tokens；未提供时由输入+输出推导；未上报时为空）';
 comment on column public.t_ai_call_log.reply_preview is '模型回复摘要（最长 500 字，可空）';
 comment on column public.t_ai_call_log.error_message is '失败原因（最长 1000 字，可空）';
 comment on column public.t_ai_call_log.created_at is '记录时间';
@@ -88,6 +100,8 @@ alter table public.t_ai_call_log add constraint if not exists pk_t_ai_call_log p
 create index if not exists idx_t_ai_call_log_created on public.t_ai_call_log (created_at);
 
 create index if not exists idx_t_ai_call_log_provider on public.t_ai_call_log (provider_id);
+
+create index if not exists idx_t_ai_call_log_user on public.t_ai_call_log (user_id);
 
 -- ======== t-api-token.json ========
 create table if not exists public.t_api_token (

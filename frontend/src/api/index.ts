@@ -54,6 +54,13 @@ export function createUser(userId: string, displayName: string): Promise<UserVie
   return request<UserView>('/api/admin/users', { method: 'POST', body: { userId, displayName } })
 }
 
+export function updateUserQuota(userId: string, callLimit: number | null, tokenLimit: number | null): Promise<UserView> {
+  return request<UserView>(`/api/admin/users/${encodeURIComponent(userId)}/quota`, {
+    method: 'PUT',
+    body: { callLimit, tokenLimit },
+  })
+}
+
 export function listWorldviews(query: ListQuery = {}): Promise<PageResult<WorldviewView>> {
   return request<PageResult<WorldviewView>>('/api/worldviews', { query: { ...query } })
 }
@@ -140,6 +147,7 @@ export interface CallLogQuery {
   size?: number
   success?: boolean | null
   scene?: string | null
+  userId?: string | null
 }
 
 export function listCallLogs(query: CallLogQuery = {}): Promise<PageResult<CallLogView>> {
@@ -152,6 +160,9 @@ export function listCallLogs(query: CallLogQuery = {}): Promise<PageResult<CallL
   }
   if (query.scene) {
     params.scene = query.scene
+  }
+  if (query.userId && query.userId.trim()) {
+    params.userId = query.userId.trim()
   }
   return request<PageResult<CallLogView>>('/api/call-logs', { query: params })
 }

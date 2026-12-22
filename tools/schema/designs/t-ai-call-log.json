@@ -9,6 +9,7 @@
     { "name": "provider_name", "desc": "模型服务名称快照", "type": "字符型", "length": 64 },
     { "name": "scene", "desc": "调用场景：CONNECTIVITY_TEST 为连通性测试，DECISION 为决策调用", "type": "字符型", "length": 32 },
     { "name": "model_name", "desc": "模型名称快照", "type": "字符型", "length": 128 },
+    { "name": "user_id", "desc": "调用归属用户ID（取发起调用的登录用户或 API 令牌所属用户；升级前的历史记录为空）", "type": "字符型", "length": 32 },
     { "name": "request_id", "desc": "决策请求ID（决策调用时由 PRD 传入；连通性测试为空）", "type": "字符型", "length": 64 },
     { "name": "campaign_id", "desc": "决策所属战役ID（仅决策调用记录）", "type": "字符型", "length": 64 },
     { "name": "persona_id", "desc": "决策人格ID（仅决策调用记录）", "type": "字符型", "length": 32 },
@@ -16,6 +17,9 @@
     { "name": "success", "desc": "调用结果：1=成功，0=失败", "type": "整型" },
     { "name": "latency_ms", "desc": "调用耗时毫秒数（可空）", "type": "整型" },
     { "name": "http_status", "desc": "上游 HTTP 状态码（连接失败或超时时为空）", "type": "整型" },
+    { "name": "prompt_tokens", "desc": "输入 Token 数（上游 usage.prompt_tokens；未上报时为空）", "type": "整型" },
+    { "name": "completion_tokens", "desc": "输出 Token 数（上游 usage.completion_tokens；未上报时为空）", "type": "整型" },
+    { "name": "total_tokens", "desc": "合计 Token 数（上游 usage.total_tokens；未提供时由输入+输出推导；未上报时为空）", "type": "整型" },
     { "name": "reply_preview", "desc": "模型回复摘要（最长 500 字，可空）", "type": "字符型", "length": 1000 },
     { "name": "error_message", "desc": "失败原因（最长 1000 字，可空）", "type": "字符型", "length": 1000 },
     { "name": "created_at", "desc": "记录时间", "type": "时间戳" }
@@ -23,6 +27,7 @@
   "pk": { "name": "pk_t_ai_call_log", "fields": ["log_id"] },
   "indexes": [
     { "name": "idx_t_ai_call_log_created", "fields": ["created_at"] },
-    { "name": "idx_t_ai_call_log_provider", "fields": ["provider_id"] }
+    { "name": "idx_t_ai_call_log_provider", "fields": ["provider_id"] },
+    { "name": "idx_t_ai_call_log_user", "fields": ["user_id"] }
   ]
 }

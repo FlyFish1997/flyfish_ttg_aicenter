@@ -10,6 +10,8 @@
     { "name": "display_name", "desc": "显示名称", "type": "字符型", "length": 64 },
     { "name": "role", "desc": "角色：SUPER_ADMIN=超级管理员，USER=普通用户（对应 PRD 管理员）", "type": "字符型", "length": 16 },
     { "name": "enabled", "desc": "启用状态：1=启用，0=停用", "type": "整型" },
+    { "name": "call_limit", "desc": "累计调用次数上限（空=不限；0=不允许调用；按归属该用户的模型调用日志条数计）", "type": "整型" },
+    { "name": "token_limit", "desc": "累计 Token 用量上限（空=不限；0=不允许调用；按归属该用户的已上报 total_tokens 合计计）", "type": "整型" },
     { "name": "created_at", "desc": "创建时间", "type": "时间戳" },
     { "name": "updated_at", "desc": "最后修改时间", "type": "时间戳" }
   ],

@@ -2,12 +2,15 @@ package com.flyfish.aicenter.provider;
 
 import com.flyfish.aicenter.calllog.AiCallLogEntity;
 import com.flyfish.aicenter.calllog.AiCallLogRepository;
+import com.flyfish.aicenter.auth.AdminUserEntity;
+import com.flyfish.aicenter.auth.AuthService;
 import com.flyfish.aicenter.common.BizException;
 import com.flyfish.aicenter.common.ErrorCode;
 import com.flyfish.aicenter.common.Ids;
 import com.flyfish.aicenter.common.PageResult;
 import com.flyfish.aicenter.common.SecretCipher;
 import com.flyfish.aicenter.common.Times;
+import com.flyfish.aicenter.usage.UsageService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -34,13 +37,18 @@ public class ProviderService {
     private final AiCallLogRepository callLogRepository;
     private final SecretCipher secretCipher;
     private final OpenAiCompatibleClient client;
+    private final AuthService authService;
+    private final UsageService usageService;
 
     public ProviderService(ModelProviderRepository repository, AiCallLogRepository callLogRepository,
-                           SecretCipher secretCipher, OpenAiCompatibleClient client) {
+                           SecretCipher secretCipher, OpenAiCompatibleClient client,
+                           AuthService authService, UsageService usageService) {
         this.repository = repository;
         this.callLogRepository = callLogRepository;
         this.secretCipher = secretCipher;
         this.client = client;
+        this.authService = authService;
+        this.usageService = usageService;
     }
 
     @Transactional(readOnly = true)
@@ -167,6 +175,8 @@ public class ProviderService {
     @Transactional
     public ProviderDtos.TestResult test(String providerId) {
         ModelProviderEntity entity = require(providerId);
+        AdminUserEntity currentUser = authService.currentUser();
+        usageService.ensureWithinQuota(currentUser);
         String apiKey = null;
         String keyError = null;
         if (entity.getApiKeyCipher() != null && !entity.getApiKeyCipher().isBlank()) {
@@ -188,11 +198,15 @@ public class ProviderService {
         log.setLogId(Ids.newId());
         log.setProviderId(entity.getProviderId());
         log.setProviderName(entity.getName());
+        log.setUserId(currentUser.getUserId());
         log.setScene(SCENE_CONNECTIVITY_TEST);
         log.setModelName(entity.getModelName());
         log.setSuccess(result.success());
         log.setLatencyMs((int) Math.min(Integer.MAX_VALUE, Math.max(0L, result.latencyMs())));
         log.setHttpStatus(result.httpStatus());
+        log.setPromptTokens(result.promptTokens());
+        log.setCompletionTokens(result.completionTokens());
+        log.setTotalTokens(result.totalTokens());
         log.setReplyPreview(reply);
         log.setErrorMessage(error);
         log.setCreatedAt(now);

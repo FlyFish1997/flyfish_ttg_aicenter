@@ -17,6 +17,17 @@ public final class AdminUserDtos {
             @Size(max = 64, message = "显示名称最长 64 字") String displayName) {
     }
 
-    public record UserView(String userId, String username, String displayName, String role, boolean enabled, String createdAt) {
+    /**
+     * 用户视图 + 该用户累计模型调用统计 + 管理员设置的额度。
+     * callLimit / tokenLimit 为 null 表示不限；统计口径见 UsageService。
+     */
+    public record UserView(String userId, String username, String displayName, String role, boolean enabled,
+                           String createdAt,
+                           long callCount, long promptTokens, long completionTokens, long totalTokens,
+                           Integer callLimit, Integer tokenLimit) {
+    }
+
+    /** 设置用户额度：字段缺省或 null = 不限；非负整数；0 表示不允许继续调用。 */
+    public record QuotaRequest(Integer callLimit, Integer tokenLimit) {
     }
 }

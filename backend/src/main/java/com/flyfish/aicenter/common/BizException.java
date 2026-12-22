@@ -36,6 +36,10 @@ public class BizException extends RuntimeException {
         return new BizException(ErrorCode.FORBIDDEN, message, HttpStatus.FORBIDDEN);
     }
 
+    public static BizException tooManyRequests(String message) {
+        return new BizException(ErrorCode.QUOTA_EXCEEDED, message, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
     public int code() {
         return code;
     }

@@ -31,6 +31,14 @@ public class AdminUserEntity {
     @Column(name = "enabled", nullable = false)
     private int enabled;
 
+    /** 累计调用次数上限；null = 不限。 */
+    @Column(name = "call_limit")
+    private Integer callLimit;
+
+    /** 累计 Token 用量上限；null = 不限。 */
+    @Column(name = "token_limit")
+    private Integer tokenLimit;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -49,6 +57,10 @@ public class AdminUserEntity {
     public void setRole(String role) { this.role = role; }
     public boolean isEnabled() { return enabled == 1; }
     public void setEnabled(boolean enabled) { this.enabled = enabled ? 1 : 0; }
+    public Integer getCallLimit() { return callLimit; }
+    public void setCallLimit(Integer callLimit) { this.callLimit = callLimit; }
+    public Integer getTokenLimit() { return tokenLimit; }
+    public void setTokenLimit(Integer tokenLimit) { this.tokenLimit = tokenLimit; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

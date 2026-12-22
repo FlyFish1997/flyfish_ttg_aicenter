@@ -91,9 +91,13 @@ public class OpenAiCompatibleClient {
                     && choices.get(0) instanceof Map<?, ?> first
                     && first.get("message") instanceof Map<?, ?> message
                     && message.get("content") instanceof String content) {
-                return new ChatResult(true, status, latency, content, null);
+                Usage usage = extractUsage(root);
+                return new ChatResult(true, status, latency, content, null,
+                        usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
             }
-            return ChatResult.failure(status, latency, "响应缺少 choices[0].message.content");
+            Usage usage = parsed instanceof Map<?, ?> root ? extractUsage(root) : Usage.NONE;
+            return ChatResult.failure(status, latency, "响应缺少 choices[0].message.content",
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
         } catch (RuntimeException e) {
             return ChatResult.failure(status, latency, "响应不是合法 JSON：" + safeMessage(e));
         }
@@ -172,22 +176,28 @@ public class OpenAiCompatibleClient {
         } catch (RuntimeException e) {
             return ToolChatOutcome.failure(status, latency, false, "响应不是合法 JSON：" + safeMessage(e));
         }
-        if (!(parsed instanceof Map<?, ?> root)
-                || !(root.get("choices") instanceof List<?> choices)
+        if (!(parsed instanceof Map<?, ?> parsedRoot)) {
+            return ToolChatOutcome.failure(status, latency, false, "模型没有返回可解析的工具调用");
+        }
+        Usage usage = extractUsage(parsedRoot);
+        if (!(parsedRoot.get("choices") instanceof List<?> choices)
                 || choices.isEmpty()
                 || !(choices.get(0) instanceof Map<?, ?> first)
                 || !(first.get("message") instanceof Map<?, ?> message)) {
-            return ToolChatOutcome.failure(status, latency, false, "模型没有返回可解析的工具调用");
+            return ToolChatOutcome.failure(status, latency, false, "模型没有返回可解析的工具调用",
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
         }
         Object rawToolCalls = message.get("tool_calls");
         if (!(rawToolCalls instanceof List<?> toolCalls) || toolCalls.isEmpty()
                 || !(toolCalls.get(0) instanceof Map<?, ?> call)
                 || !(call.get("function") instanceof Map<?, ?> function)) {
-            return ToolChatOutcome.failure(status, latency, false, "模型没有返回可解析的工具调用");
+            return ToolChatOutcome.failure(status, latency, false, "模型没有返回可解析的工具调用",
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
         }
         String toolName = function.get("name") instanceof String s && !s.isBlank() ? s : null;
         if (toolName == null) {
-            return ToolChatOutcome.failure(status, latency, false, "工具调用缺少 function.name");
+            return ToolChatOutcome.failure(status, latency, false, "工具调用缺少 function.name",
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
         }
         Object rawArguments = function.get("arguments");
         Map<String, Object> arguments;
@@ -196,18 +206,51 @@ public class OpenAiCompatibleClient {
             try {
                 argumentValue = objectMapper.readValue(argumentJson, Object.class);
             } catch (RuntimeException e) {
-                return ToolChatOutcome.failure(status, latency, false, "工具调用参数不是合法 JSON");
+                return ToolChatOutcome.failure(status, latency, false, "工具调用参数不是合法 JSON",
+                        usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
             }
             if (!(argumentValue instanceof Map<?, ?> argumentMap)) {
-                return ToolChatOutcome.failure(status, latency, false, "工具调用参数不是 JSON 对象");
+                return ToolChatOutcome.failure(status, latency, false, "工具调用参数不是 JSON 对象",
+                        usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
             }
             arguments = toStringKeyedMap(argumentMap);
         } else if (rawArguments instanceof Map<?, ?> argumentMap) {
             arguments = toStringKeyedMap(argumentMap);
         } else {
-            return ToolChatOutcome.failure(status, latency, false, "工具调用缺少 JSON 对象参数");
+            return ToolChatOutcome.failure(status, latency, false, "工具调用缺少 JSON 对象参数",
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
         }
-        return ToolChatOutcome.success(status, latency, toolName, arguments);
+        return ToolChatOutcome.success(status, latency, toolName, arguments,
+                usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
+    }
+
+    /** 上游 usage 只按实际上报值读取；缺失或非数字都按未上报（null）处理，不做估算。 */
+    private static Usage extractUsage(Map<?, ?> root) {
+        Object raw = root.get("usage");
+        if (!(raw instanceof Map<?, ?> usage)) {
+            return Usage.NONE;
+        }
+        Integer prompt = intValue(usage.get("prompt_tokens"));
+        Integer completion = intValue(usage.get("completion_tokens"));
+        Integer total = intValue(usage.get("total_tokens"));
+        if (total == null && prompt != null && completion != null) {
+            total = prompt + completion;
+        }
+        return new Usage(prompt, completion, total);
+    }
+
+    private static Integer intValue(Object raw) {
+        if (raw instanceof Number number) {
+            long value = number.longValue();
+            if (value >= 0 && value <= Integer.MAX_VALUE) {
+                return (int) value;
+            }
+        }
+        return null;
+    }
+
+    private record Usage(Integer promptTokens, Integer completionTokens, Integer totalTokens) {
+        private static final Usage NONE = new Usage(null, null, null);
     }
 
     private static Map<String, Object> toStringKeyedMap(Map<?, ?> raw) {

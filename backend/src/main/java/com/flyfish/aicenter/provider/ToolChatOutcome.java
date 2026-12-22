@@ -13,14 +13,30 @@ public record ToolChatOutcome(
         boolean timedOut,
         String toolName,
         Map<String, Object> arguments,
-        String error) {
+        String error,
+        Integer promptTokens,
+        Integer completionTokens,
+        Integer totalTokens) {
 
     public static ToolChatOutcome failure(Integer httpStatus, long latencyMs, boolean timedOut, String error) {
-        return new ToolChatOutcome(false, httpStatus, latencyMs, timedOut, null, null, error);
+        return new ToolChatOutcome(false, httpStatus, latencyMs, timedOut, null, null, error, null, null, null);
+    }
+
+    public static ToolChatOutcome failure(Integer httpStatus, long latencyMs, boolean timedOut, String error,
+                                          Integer promptTokens, Integer completionTokens, Integer totalTokens) {
+        return new ToolChatOutcome(false, httpStatus, latencyMs, timedOut, null, null, error,
+                promptTokens, completionTokens, totalTokens);
     }
 
     public static ToolChatOutcome success(Integer httpStatus, long latencyMs,
                                           String toolName, Map<String, Object> arguments) {
-        return new ToolChatOutcome(true, httpStatus, latencyMs, false, toolName, arguments, null);
+        return success(httpStatus, latencyMs, toolName, arguments, null, null, null);
+    }
+
+    public static ToolChatOutcome success(Integer httpStatus, long latencyMs,
+                                          String toolName, Map<String, Object> arguments,
+                                          Integer promptTokens, Integer completionTokens, Integer totalTokens) {
+        return new ToolChatOutcome(true, httpStatus, latencyMs, false, toolName, arguments, null,
+                promptTokens, completionTokens, totalTokens);
     }
 }

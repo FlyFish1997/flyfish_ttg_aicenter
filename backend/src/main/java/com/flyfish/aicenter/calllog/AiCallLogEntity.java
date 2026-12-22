@@ -30,6 +30,10 @@ public class AiCallLogEntity {
     @Column(name = "model_name", length = 128)
     private String modelName;
 
+    /** 调用归属用户；升级前历史记录为空。 */
+    @Column(name = "user_id", length = 32)
+    private String userId;
+
     @Column(name = "request_id", length = 64)
     private String requestId;
 
@@ -53,6 +57,16 @@ public class AiCallLogEntity {
     @Column(name = "http_status")
     private Integer httpStatus;
 
+    /** 上游 usage 上报的 Token 数；未上报为空。 */
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
+    @Column(name = "total_tokens")
+    private Integer totalTokens;
+
     @Column(name = "reply_preview", length = 1000)
     private String replyPreview;
 
@@ -72,6 +86,8 @@ public class AiCallLogEntity {
     public void setScene(String scene) { this.scene = scene; }
     public String getModelName() { return modelName; }
     public void setModelName(String modelName) { this.modelName = modelName; }
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
     public String getCampaignId() { return campaignId; }
@@ -86,6 +102,12 @@ public class AiCallLogEntity {
     public void setLatencyMs(Integer latencyMs) { this.latencyMs = latencyMs; }
     public Integer getHttpStatus() { return httpStatus; }
     public void setHttpStatus(Integer httpStatus) { this.httpStatus = httpStatus; }
+    public Integer getPromptTokens() { return promptTokens; }
+    public void setPromptTokens(Integer promptTokens) { this.promptTokens = promptTokens; }
+    public Integer getCompletionTokens() { return completionTokens; }
+    public void setCompletionTokens(Integer completionTokens) { this.completionTokens = completionTokens; }
+    public Integer getTotalTokens() { return totalTokens; }
+    public void setTotalTokens(Integer totalTokens) { this.totalTokens = totalTokens; }
     public String getReplyPreview() { return replyPreview; }
     public void setReplyPreview(String replyPreview) { this.replyPreview = replyPreview; }
     public String getErrorMessage() { return errorMessage; }

@@ -429,7 +429,182 @@ class AiDecisionApiTest {
         }
     }
 
+    // ============================================================ 用户用量统计与额度
+
+    @Test
+    void decisionAndConnectivityCallsCaptureReportedUsageAndAttributeToCurrentUser() throws Exception {
+        String adminToken = login();
+        saveWorldviewAndPersona(true);
+        Map<String, Object> usage150 = new LinkedHashMap<>();
+        usage150.put("prompt_tokens", 120);
+        usage150.put("completion_tokens", 30);
+        usage150.put("total_tokens", 150);
+        AtomicInteger decisionHits = new AtomicInteger();
+        HttpServer decisionStub = startStub(toolCallResponseWithUsage("move", "{\"toRowNo\":2,\"toColNo\":3}", usage150),
+                200, 0, new AtomicReference<>(), new AtomicReference<>(), decisionHits);
+        // 连通性测试响应的 usage 故意不提供 total_tokens，验证由输入 + 输出推导。
+        Map<String, Object> usage15 = new LinkedHashMap<>();
+        usage15.put("prompt_tokens", 10);
+        usage15.put("completion_tokens", 5);
+        AtomicInteger connectivityHits = new AtomicInteger();
+        HttpServer connectivityStub = startStub(plainResponseWithUsage("连接成功", usage15),
+                200, 0, new AtomicReference<>(), new AtomicReference<>(), connectivityHits);
+        try {
+            createDefaultProvider(adminToken, decisionStub, "sk-usage-decision");
+            HttpResponse<String> plainProvider = send("POST", "/api/providers", adminToken,
+                    providerBody("Connectivity Usage Model", "http://127.0.0.1:" + connectivityStub.getAddress().getPort() + "/v1",
+                            true, false, "sk-usage-connectivity"));
+            assertThat(plainProvider.statusCode()).isEqualTo(200);
+            String plainProviderId = (String) data(plainProvider).get("providerId");
+
+            String apiToken = (String) data(send("POST", "/api/auth/tokens", adminToken, Map.of("name", "usage-decision"))).get("token");
+            assertThat(send("POST", "/v2/decisions", apiToken,
+                    sampleRequest("req-usage-000000000000000001", "move", "end_turn")).statusCode()).isEqualTo(200);
+            assertThat(send("POST", "/api/providers/" + plainProviderId + "/test", adminToken, null).statusCode()).isEqualTo(200);
+            assertThat(decisionHits.get()).isEqualTo(1);
+            assertThat(connectivityHits.get()).isEqualTo(1);
+
+            Map<String, Object> admin = findUser(adminToken, (String) data(send("GET", "/api/auth/me", adminToken, null)).get("userId"));
+            assertThat(admin.get("callCount")).isEqualTo(2);
+            assertThat(admin.get("promptTokens")).isEqualTo(130);
+            assertThat(admin.get("completionTokens")).isEqualTo(35);
+            assertThat(admin.get("totalTokens")).isEqualTo(165);
+            assertThat(admin.get("callLimit")).isNull();
+            assertThat(admin.get("tokenLimit")).isNull();
+
+            Map<String, Object> decisionLog = firstItem(data(send("GET", "/api/call-logs?scene=DECISION", adminToken, null)));
+            assertThat(decisionLog.get("userId")).isEqualTo(admin.get("userId"));
+            assertThat(decisionLog.get("promptTokens")).isEqualTo(120);
+            assertThat(decisionLog.get("completionTokens")).isEqualTo(30);
+            assertThat(decisionLog.get("totalTokens")).isEqualTo(150);
+            Map<String, Object> connectivityLog = firstItem(data(send("GET", "/api/call-logs?scene=CONNECTIVITY_TEST", adminToken, null)));
+            assertThat(connectivityLog.get("userId")).isEqualTo(admin.get("userId"));
+            assertThat(connectivityLog.get("totalTokens")).isEqualTo(15);
+        } finally {
+            decisionStub.stop(0);
+            connectivityStub.stop(0);
+        }
+    }
+
+    @Test
+    void adminSetsPerUserQuotaAndExhaustedCallOrTokenQuotaRejectsBeforeUpstream() throws Exception {
+        String adminToken = login();
+        saveWorldviewAndPersona(true);
+        String userId = "prd_quota_user";
+        assertThat(send("POST", "/api/admin/users", adminToken, Map.of("userId", userId, "displayName", "额度测试用户")).statusCode()).isEqualTo(200);
+        String userLogin = (String) data(send("POST", "/api/auth/login", null, Map.of("username", userId, "password", userId))).get("token");
+        String userApiToken = (String) data(send("POST", "/api/auth/tokens", userLogin, Map.of("name", "quota-decision"))).get("token");
+        Map<String, Object> usage150 = new LinkedHashMap<>();
+        usage150.put("prompt_tokens", 100);
+        usage150.put("completion_tokens", 50);
+        usage150.put("total_tokens", 150);
+        AtomicInteger hits = new AtomicInteger();
+        HttpServer stub = startStub(toolCallResponseWithUsage("move", "{\"toRowNo\":2,\"toColNo\":3}", usage150),
+                200, 0, new AtomicReference<>(), new AtomicReference<>(), hits);
+        try {
+            createDefaultProvider(adminToken, stub, "sk-quota-decision");
+
+            // 管理员设置额度；普通用户不得修改额度。
+            HttpResponse<String> quota = send("PUT", "/api/admin/users/" + userId + "/quota", adminToken, Map.of("callLimit", 1, "tokenLimit", 1000));
+            assertThat(quota.statusCode()).isEqualTo(200);
+            assertThat(data(quota).get("callLimit")).isEqualTo(1);
+            assertThat(data(quota).get("tokenLimit")).isEqualTo(1000);
+            assertThat(send("PUT", "/api/admin/users/" + userId + "/quota", userLogin, Map.of("callLimit", 9)).statusCode()).isEqualTo(403);
+            assertThat(send("PUT", "/api/admin/users/" + userId + "/quota", adminToken, Map.of("callLimit", -1)).statusCode()).isEqualTo(400);
+
+            // 第 1 次：额度内，真实调用上游并记录 usage + 归属用户。
+            HttpResponse<String> first = send("POST", "/v2/decisions", userApiToken,
+                    sampleRequest("req-quota-000000000000000001", "move", "end_turn"));
+            assertThat(first.statusCode()).isEqualTo(200);
+            assertThat(hits.get()).isEqualTo(1);
+            Map<String, Object> userRow = findUser(adminToken, userId);
+            assertThat(userRow.get("callCount")).isEqualTo(1);
+            assertThat(userRow.get("totalTokens")).isEqualTo(150);
+
+            // 第 2 次：调用次数上限 1 已满 → 429/42900，不访问上游、不新增日志、不占他人额度。
+            HttpResponse<String> callLimited = send("POST", "/v2/decisions", userApiToken,
+                    sampleRequest("req-quota-000000000000000002", "move", "end_turn"));
+            assertThat(callLimited.statusCode()).isEqualTo(429);
+            assertThat(json(callLimited).get("code")).isEqualTo(42900);
+            assertThat(json(callLimited).get("message").toString()).contains("调用次数额度已用尽");
+            assertThat(hits.get()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from t_ai_call_log where user_id = ?", Integer.class, userId)).isEqualTo(1);
+
+            // 放开次数、把 Token 上限降到已用量以下 → Token 额度拒绝；仍不访问上游。
+            assertThat(send("PUT", "/api/admin/users/" + userId + "/quota", adminToken, Map.of("tokenLimit", 100)).statusCode()).isEqualTo(200);
+            Map<String, Object> noCallLimit = new LinkedHashMap<>();
+            noCallLimit.put("callLimit", (Object) null);
+            noCallLimit.put("tokenLimit", 100);
+            assertThat(send("PUT", "/api/admin/users/" + userId + "/quota", adminToken, noCallLimit).statusCode()).isEqualTo(200);
+            HttpResponse<String> tokenLimited = send("POST", "/v2/decisions", userApiToken,
+                    sampleRequest("req-quota-000000000000000003", "move", "end_turn"));
+            assertThat(tokenLimited.statusCode()).isEqualTo(429);
+            assertThat(json(tokenLimited).get("code")).isEqualTo(42900);
+            assertThat(json(tokenLimited).get("message").toString()).contains("Token 用量额度已用尽");
+            assertThat(hits.get()).isEqualTo(1);
+
+            // 调高 Token 上限 → 第 2 次真实调用成功，累计 300 Token。
+            Map<String, Object> raised = new LinkedHashMap<>();
+            raised.put("callLimit", (Object) null);
+            raised.put("tokenLimit", 1000);
+            assertThat(send("PUT", "/api/admin/users/" + userId + "/quota", adminToken, raised).statusCode()).isEqualTo(200);
+            assertThat(send("POST", "/v2/decisions", userApiToken,
+                    sampleRequest("req-quota-000000000000000004", "move", "end_turn")).statusCode()).isEqualTo(200);
+            assertThat(hits.get()).isEqualTo(2);
+            userRow = findUser(adminToken, userId);
+            assertThat(userRow.get("callCount")).isEqualTo(2);
+            assertThat(userRow.get("totalTokens")).isEqualTo(300);
+            // 被额度拒绝的请求没有写日志：调用日志仍只有 2 条用户归属记录。
+            assertThat(jdbc.queryForObject("select count(*) from t_ai_call_log where user_id = ?", Integer.class, userId)).isEqualTo(2);
+            // 管理员自己的统计不受普通用户调用影响。
+            String adminId = (String) data(send("GET", "/api/auth/me", adminToken, null)).get("userId");
+            assertThat(findUser(adminToken, adminId).get("callCount")).isEqualTo(0);
+            // 管理员按用户维度查询调用日志：只返回该用户的记录，并继续支持场景 / 结果组合筛选。
+            Map<String, Object> userLogs = data(send("GET", "/api/call-logs?userId=" + userId, adminToken, null));
+            assertThat(userLogs.get("total")).isEqualTo(2);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> userItems = (List<Map<String, Object>>) userLogs.get("items");
+            assertThat(userItems).allMatch(item -> userId.equals(item.get("userId")));
+            assertThat(data(send("GET", "/api/call-logs?userId=" + adminId, adminToken, null)).get("total")).isEqualTo(0);
+            assertThat(data(send("GET", "/api/call-logs?userId=" + userId + "&scene=DECISION&success=true", adminToken, null)).get("total")).isEqualTo(2);
+            assertThat(data(send("GET", "/api/call-logs?userId=" + userId + "&success=false", adminToken, null)).get("total")).isEqualTo(0);
+        } finally {
+            stub.stop(0);
+        }
+    }
+
     // ============================================================ 测试夹具
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> findUser(String adminToken, String userId) throws Exception {
+        HttpResponse<String> response = send("GET", "/api/admin/users", adminToken, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        List<Map<String, Object>> users = (List<Map<String, Object>>) json(response).get("data");
+        return users.stream().filter(u -> userId.equals(u.get("userId"))).findFirst().orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    private String toolCallResponseWithUsage(String toolName, String argumentsJson, Map<String, Object> usage) throws Exception {
+        Map<String, Object> response = (Map<String, Object>) objectMapper.readValue(toolCallResponse(toolName, argumentsJson), Object.class);
+        response.put("usage", usage);
+        return objectMapper.writeValueAsString(response);
+    }
+
+    private String plainResponseWithUsage(String content, Map<String, Object> usage) throws Exception {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("role", "assistant");
+        message.put("content", content);
+        Map<String, Object> choice = new LinkedHashMap<>();
+        choice.put("index", 0);
+        choice.put("message", message);
+        choice.put("finish_reason", "stop");
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("id", "chatcmpl-usage-connectivity");
+        response.put("model", "mock-model");
+        response.put("choices", List.of(choice));
+        response.put("usage", usage);
+        return objectMapper.writeValueAsString(response);
+    }
 
     private void saveWorldviewAndPersona(boolean enabled) {
         LocalDateTime now = LocalDateTime.now();

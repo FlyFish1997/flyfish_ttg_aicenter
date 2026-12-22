@@ -2,6 +2,8 @@ package com.flyfish.aicenter.decision;
 
 import com.flyfish.aicenter.calllog.AiCallLogEntity;
 import com.flyfish.aicenter.calllog.AiCallLogRepository;
+import com.flyfish.aicenter.auth.AdminUserEntity;
+import com.flyfish.aicenter.auth.AuthService;
 import com.flyfish.aicenter.common.BizException;
 import com.flyfish.aicenter.common.ErrorCode;
 import com.flyfish.aicenter.common.Ids;
@@ -14,6 +16,7 @@ import com.flyfish.aicenter.provider.ProviderService;
 import com.flyfish.aicenter.provider.ToolChatOutcome;
 import com.flyfish.aicenter.worldview.WorldviewEntity;
 import com.flyfish.aicenter.worldview.WorldviewRepository;
+import com.flyfish.aicenter.usage.UsageService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -39,11 +42,13 @@ public class DecisionService {
     private final DecisionPromptRenderer renderer;
     private final AiCallLogRepository callLogRepository;
     private final DecisionProperties decisionProperties;
+    private final AuthService authService;
+    private final UsageService usageService;
 
     public DecisionService(PersonaRepository personaRepository, WorldviewRepository worldviewRepository,
                            ProviderService providerService, OpenAiCompatibleClient client,
                            DecisionPromptRenderer renderer, AiCallLogRepository callLogRepository,
-                           DecisionProperties decisionProperties) {
+                           DecisionProperties decisionProperties, AuthService authService, UsageService usageService) {
         this.personaRepository = personaRepository;
         this.worldviewRepository = worldviewRepository;
         this.providerService = providerService;
@@ -51,6 +56,8 @@ public class DecisionService {
         this.renderer = renderer;
         this.callLogRepository = callLogRepository;
         this.decisionProperties = decisionProperties;
+        this.authService = authService;
+        this.usageService = usageService;
     }
 
     public DecisionDtos.DecisionResult decide(DecisionDtos.DecisionRequest request) {
@@ -58,6 +65,9 @@ public class DecisionService {
             throw BizException.badRequest("不支持的协议版本：" + request.protocolVersion());
         }
         List<String> toolNames = validateTools(request.tools());
+        AdminUserEntity currentUser = authService.currentUser();
+        usageService.ensureWithinQuota(currentUser);
+        String userId = currentUser.getUserId();
 
         String personaId = request.npc().personaId().trim();
         PersonaEntity persona = personaRepository.findById(personaId)
@@ -71,12 +81,12 @@ public class DecisionService {
         try {
             target = providerService.resolveDecisionTarget();
         } catch (BizException e) {
-            saveLog(null, request, false, null, null, null, e.getMessage());
+            saveLog(userId, null, request, false, null, null, null, e.getMessage(), null, null, null);
             throw e;
         }
         ModelProviderEntity provider = target.provider();
         if (target.keyError() != null) {
-            saveLog(provider, request, false, null, null, null, target.keyError());
+            saveLog(userId, provider, request, false, null, null, null, target.keyError(), null, null, null);
             throw new BizException(ErrorCode.MODEL_FAILED, target.keyError(), HttpStatus.BAD_GATEWAY);
         }
 
@@ -86,22 +96,25 @@ public class DecisionService {
                     decisionProperties.getTimeoutMs());
         } catch (RuntimeException e) {
             String error = "模型调用异常：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-            saveLog(provider, request, false, null, null, null, error);
+            saveLog(userId, provider, request, false, null, null, null, error, null, null, null);
             throw new BizException(ErrorCode.MODEL_FAILED, error, HttpStatus.BAD_GATEWAY);
         }
 
         if (outcome.timedOut()) {
             String error = outcome.error() == null ? "调用模型超时" : outcome.error();
-            saveLog(provider, request, false, outcome.latencyMs(), null, null, error);
+            saveLog(userId, provider, request, false, outcome.latencyMs(), null, null, error,
+                    outcome.promptTokens(), outcome.completionTokens(), outcome.totalTokens());
             throw new BizException(ErrorCode.MODEL_TIMEOUT, error, HttpStatus.GATEWAY_TIMEOUT);
         }
         if (!outcome.success()) {
             String error = outcome.error() == null ? "模型调用失败" : outcome.error();
-            saveLog(provider, request, false, outcome.latencyMs(), outcome.httpStatus(), null, error);
+            saveLog(userId, provider, request, false, outcome.latencyMs(), outcome.httpStatus(), null, error,
+                    outcome.promptTokens(), outcome.completionTokens(), outcome.totalTokens());
             throw new BizException(ErrorCode.MODEL_FAILED, error, HttpStatus.BAD_GATEWAY);
         }
 
-        saveLog(provider, request, true, outcome.latencyMs(), outcome.httpStatus(), outcome.toolName(), null);
+        saveLog(userId, provider, request, true, outcome.latencyMs(), outcome.httpStatus(), outcome.toolName(), null,
+                outcome.promptTokens(), outcome.completionTokens(), outcome.totalTokens());
         return new DecisionDtos.DecisionResult(PROTOCOL_VERSION, request.requestId(),
                 outcome.toolName(), outcome.arguments());
     }
@@ -131,10 +144,12 @@ public class DecisionService {
         return names;
     }
 
-    private void saveLog(ModelProviderEntity provider, DecisionDtos.DecisionRequest request, boolean success,
-                         Long latencyMs, Integer httpStatus, String toolName, String errorMessage) {
+    private void saveLog(String userId, ModelProviderEntity provider, DecisionDtos.DecisionRequest request, boolean success,
+                         Long latencyMs, Integer httpStatus, String toolName, String errorMessage,
+                         Integer promptTokens, Integer completionTokens, Integer totalTokens) {
         AiCallLogEntity log = new AiCallLogEntity();
         log.setLogId(Ids.newId());
+        log.setUserId(userId);
         if (provider != null) {
             log.setProviderId(limit(provider.getProviderId(), 32));
             log.setProviderName(limit(provider.getName(), 64));
@@ -150,6 +165,9 @@ public class DecisionService {
         log.setLatencyMs(latencyMs == null ? null
                 : (int) Math.min(Integer.MAX_VALUE, Math.max(0L, latencyMs)));
         log.setHttpStatus(httpStatus);
+        log.setPromptTokens(promptTokens);
+        log.setCompletionTokens(completionTokens);
+        log.setTotalTokens(totalTokens);
         log.setReplyPreview(null);
         log.setErrorMessage(limit(errorMessage, 1000));
         log.setCreatedAt(LocalDateTime.now());

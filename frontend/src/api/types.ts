@@ -30,6 +30,14 @@ export interface UserView {
   role: string
   enabled: boolean
   createdAt: string
+  callCount: number
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  /** null = 不限；0 = 不允许继续调用。 */
+  callLimit: number | null
+  /** null = 不限；按上游 usage 上报的 total_tokens 累计。 */
+  tokenLimit: number | null
 }
 
 export interface ApiTokenView {
@@ -133,6 +141,10 @@ export interface CallLogView {
   providerName: string | null
   scene: string
   modelName: string | null
+  userId: string | null
+  promptTokens: number | null
+  completionTokens: number | null
+  totalTokens: number | null
   requestId: string | null
   campaignId: string | null
   personaId: string | null
