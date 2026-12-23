@@ -104,6 +104,90 @@ public class OpenAiCompatibleClient {
     }
 
     /**
+     * 规则问答专用的纯文本对话：不发送 tools，超时由调用方传入的 timeoutMs 独立控制
+     * （与模型服务自身用于连通性测试的 timeoutMs、决策超时均相互独立）。
+     * 为保护隐私，失败摘要不包含上游响应正文或模型输出内容。
+     */
+    public TextChatOutcome chatWithTimeout(ModelProviderEntity provider, String apiKeyPlain, String userPrompt,
+                                           long timeoutMs) {
+        long started = System.nanoTime();
+        long effectiveTimeout = Math.max(1L, timeoutMs);
+        String body;
+        try {
+            Map<String, Object> message = new LinkedHashMap<>();
+            message.put("role", "user");
+            message.put("content", userPrompt);
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("model", provider.getModelName());
+            payload.put("messages", List.of(message));
+            payload.put("stream", false);
+            body = objectMapper.writeValueAsString(payload);
+        } catch (RuntimeException e) {
+            return TextChatOutcome.failure(null, elapsedMs(started), false, "请求体序列化失败");
+        }
+
+        HttpRequest.Builder builder;
+        try {
+            builder = HttpRequest.newBuilder()
+                    .uri(URI.create(provider.getBaseUrl() + "/chat/completions"))
+                    .timeout(Duration.ofMillis(effectiveTimeout))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+        } catch (IllegalArgumentException e) {
+            return TextChatOutcome.failure(null, elapsedMs(started), false,
+                    "服务地址不合法：" + safeMessage(e));
+        }
+        if (apiKeyPlain != null && !apiKeyPlain.isBlank()) {
+            builder.header("Authorization", "Bearer " + apiKeyPlain);
+        }
+
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(Math.min(effectiveTimeout, 5000L)))
+                .build();
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        } catch (HttpTimeoutException e) {
+            return TextChatOutcome.failure(null, elapsedMs(started), true,
+                    "调用模型超时（" + effectiveTimeout + " ms）");
+        } catch (IOException e) {
+            return TextChatOutcome.failure(null, elapsedMs(started), false, "连接失败：" + safeMessage(e));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return TextChatOutcome.failure(null, elapsedMs(started), false, "调用被中断");
+        } catch (RuntimeException e) {
+            return TextChatOutcome.failure(null, elapsedMs(started), false, "调用异常：" + safeMessage(e));
+        }
+
+        long latency = elapsedMs(started);
+        int status = response.statusCode();
+        String responseBody = response.body() == null ? "" : response.body();
+        if (status / 100 != 2) {
+            return TextChatOutcome.failure(status, latency, false, "上游返回 HTTP " + status);
+        }
+        Object parsed;
+        try {
+            parsed = objectMapper.readValue(responseBody, Object.class);
+        } catch (RuntimeException e) {
+            return TextChatOutcome.failure(status, latency, false, "响应不是合法 JSON");
+        }
+        if (!(parsed instanceof Map<?, ?> root)) {
+            return TextChatOutcome.failure(status, latency, false, "响应不是合法 JSON 对象");
+        }
+        Usage usage = extractUsage(root);
+        if (root.get("choices") instanceof List<?> choices
+                && !choices.isEmpty()
+                && choices.get(0) instanceof Map<?, ?> first
+                && first.get("message") instanceof Map<?, ?> message
+                && message.get("content") instanceof String content) {
+            return TextChatOutcome.success(status, latency, content,
+                    usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
+        }
+        return TextChatOutcome.failure(status, latency, false, "响应缺少 choices[0].message.content",
+                usage.promptTokens(), usage.completionTokens(), usage.totalTokens());
+    }
+
+    /**
      * 决策专用调用：带 tools 发起非流式对话，取第一个工具调用的名称与 JSON 对象参数。
      * 超时由调用方传入的 timeoutMs 控制（与模型服务用于连通性测试的 timeoutMs 相互独立）。
      */

@@ -1,6 +1,6 @@
 # flyfish_ttg_aicenter · AI 中心
 
-flyfish 的独立 AI 中心服务。当前交付：管理台（登录、模型服务、人格与世界观只读查阅、API 鉴权令牌、调用日志）、模型连通性测试，以及按决策协议 v2.0 实现的 `POST /v2/decisions`（战役回合内 AI 托管 NPC 的行动决策）。
+flyfish 的独立 AI 中心服务。当前交付：管理台（登录、模型服务、人格与世界观只读查阅、API 鉴权令牌、调用日志）、模型连通性测试、按决策协议 v2.0 实现的 `POST /v2/decisions`（战役回合内 AI 托管 NPC 的行动决策），以及按规则问答协议 v1.0 实现的 `POST /v2/rule-qa`（规则书语义问答；规则书、切片与检索由 PRD 负责）。
 
 > **协议真源（2026-12-19 用户拍板）**：AI 中心相关协议与接口契约以本项目为唯一真源，见 [docs/AI中心协议.md](docs/AI中心协议.md) 与 [docs/接口契约.md](docs/接口契约.md)。`flyfish_prd` 只引用真源，不得单方冻结或改写协议。旧 v1.0 稿在 prd 仓仅为历史归档，不是新开发依据。
 
@@ -19,15 +19,16 @@ flyfish 的独立 AI 中心服务。当前交付：管理台（登录、模型�
 
 - **登录与会话**：管理员账号首次启动自动创建；密码 BCrypt；登录令牌为 32 字节随机数，库中只存 SHA-256 摘要；注销即失效。
 - **仪表盘**：累计 / 今日调用、成功率、启用的模型服务与人格数量、最近 8 条调用、运行环境版本。
-- **模型服务**：增删改查、搜索、启停、连通性测试、标记「决策默认模型」。同一时刻至多一条已启用的服务可被标记；标记新服务会清除旧标记，停用原默认服务会清除标记。API 密钥 AES-256-GCM 加密后存入 H2；接口与页面只返回“已配置 / 未设置”，不回显明文、末四位或任何片段。输入框始终为密码类型，没有显示明文的切换按钮；保存成功或关闭弹窗即清空内存中的密钥输入。编辑时密钥留空表示保留原值。
+- **模型服务**：增删改查、搜索、启停、连通性测试、标记「决策默认模型」与「规则问答默认模型」。两个默认标记相互独立、互不清除；同一时刻各至多一条已启用的服务可被标记；标记新服务会清除同类旧标记，停用原默认服务会清除对应标记，停用状态显式设 `true` 返回 `40000`。API 密钥 AES-256-GCM 加密后存入 H2；接口与页面只返回“已配置 / 未设置”，不回显明文、末四位或任何片段。输入框始终为密码类型，没有显示明文的切换按钮；保存成功或关闭弹窗即清空内存中的密钥输入。编辑时密钥留空表示保留原值。
 - **连通性测试**：向 `{baseUrl}/chat/completions` 发送最小非流式对话；成功或失败都写调用日志；上游失败不会让测试接口返回 500。
 - **人格库**：仅由 PRD 推送，AI 中心只读查阅。字段为名称、身份、标签、人格介绍、启停状态；人格介绍是同步以及后续送 AI 模型时使用的人格文本内容，不再有独立系统提示词。
-- **调用日志**：分页、按成功 / 失败筛选、按场景（连通性测试 / 决策调用）筛选；记录服务名与模型名快照，删除模型服务后日志仍保留。连通性测试记回复摘要；决策调用只记元数据（请求 ID、战役 ID、人格 ID、工具名）、耗时、结果与错误摘要，不落完整提示词、模型原文、工具参数；日志不含 API 密钥、令牌或请求头。
+- **调用日志**：分页、按成功 / 失败筛选、按场景（连通性测试 / 决策调用 / 规则问答调用）筛选；记录服务名与模型名快照、归属用户、Token 用量，删除模型服务后日志仍保留。连通性测试记回复摘要；决策调用只记元数据（请求 ID、战役 ID、人格 ID、工具名）、耗时、结果与错误摘要；规则问答调用只记请求 ID、服务/模型快照、归属用户、耗时、上游 HTTP 状态、结果、Token 用量与错误摘要，不落问题原文、切片、完整提示词、模型原文或回答。所有日志不含 API 密钥、令牌或请求头。
 - **决策接口（协议 v2.0）**：`POST /v2/decisions`，Bearer 鉴权（管理员登录令牌或 `aic_` API 令牌）。按 `npc.personaId` 读取人格与所属世界观，按冻结模板渲染提示词，把 PRD 给出的 `tools` 原样交给决策默认模型并解析第一个工具调用。超时由独立配置 `app.decision.timeout-ms` 控制，默认 50 秒；模型失败返回 `50200`，超时返回 `50400`。协议真源见 [docs/AI中心协议.md](docs/AI中心协议.md)。
+- **规则问答接口（协议 v1.0）**：`POST /v2/rule-qa`，Bearer 鉴权（管理员登录令牌或 `aic_` API 令牌）。只使用 `ruleQaDefault=1` 且已启用的 OpenAI 兼容服务；按协议把规则书、候选片段与问题渲染进提示词，发送纯文本对话（不发送 `tools`），要求仅依据片段输出单个 JSON 对象并校验引用/候选章节。输出解析允许一层 Markdown 代码围栏，`answerable=false` 时固定空回答/空引用并按请求章节首次出现顺序补齐候选。专用超时 `app.rule-qa.timeout-ms` 默认 30 秒；无默认模型或密钥无法解密返回 `50300`，输出/上游/模型失败返回 `50200`，超时返回 `50400`，额度用尽返回 `42900`。日志 `scene=RULE_QA` 只记元数据与结果。协议真源见 [docs/规则问答协议.md](docs/规则问答协议.md)。
 - **世界观库（v0.2）**：世界观与人格全部由 PRD 推送，AI 中心只读，不提供新增 / 编辑 / 删除 / 启停（对应写接口统一 40300 拒绝）。世界观下可挂多个人格；人格必须挂靠一个世界观。PRD 通过 `POST /api/integration/worldviews/sync` 用个人鉴权令牌推送，按 `管理员用户id/店家id` 维度归档；普通用户只能查阅归属自己的世界观及名下人格。
 - **用户与鉴权令牌（v0.2）**：超级管理员新增用户（登录名与初始密码均为用户ID，角色 USER）；用户可自行修改密码（改密后登录会话失效）并生成多条 API 鉴权令牌（`aic_` 前缀，库中只存 SHA-256 摘要，明文只显示一次，可吊销）。普通用户不能访问模型服务、人格管理、调用日志、仪表盘、用户管理。
 
-**本批不做**：记忆存储、世界观手工管理（仅 PRD 推送只读）、规则书语义问答、多管理员与角色权限、登录限流、模型流式输出、多模型路由与提示词模板版本管理。旧稿的 `/v1/decisions` 与相关口径已作废；决策调用只使用 `/v2/decisions`。
+**本批不做**：记忆存储、世界观手工管理（仅 PRD 推送只读）、规则书存储/切片/检索/同步（由 PRD 负责；AI 中心不保存规则书、问题或回答）、规则问答的 Embedding/向量库/重排/流式/多轮/历史/点赞反馈、多管理员与角色权限、登录限流、模型流式输出、多模型路由与提示词模板版本管理。旧稿的 `/v1/decisions` 与相关口径已作废；决策调用只使用 `/v2/decisions`。
 
 ## 目录
 
@@ -39,17 +40,18 @@ flyfish_ttg_aicenter/
 │  └─ src/
 │     ├─ main/java/com/flyfish/aicenter/
 │     │  ├─ auth/                   管理员、令牌、登录控制器与过滤器
-│     │  ├─ config/                 SecurityConfig、AdminProperties、DecisionProperties
+│     │  ├─ config/                 SecurityConfig、AdminProperties、DecisionProperties、RuleQaProperties
 │     │  ├─ provider/               模型服务、OpenAI 兼容客户端、连通性测试
 │     │  ├─ persona/                人格库
 │     │  ├─ calllog/                调用日志
 │     │  ├─ decision/               /v2/decisions：请求校验、提示词渲染、决策编排
+│     │  ├─ ruleqa/                 /v2/rule-qa：请求校验、提示词渲染、输出解析、规则问答编排
 │     │  ├─ dashboard/              仪表盘聚合
 │     │  ├─ common/                 统一响应、错误码、异常、字段加密
 │     │  └─ web/                    健康检查
 │     ├─ main/resources/application.yml
 │     ├─ main/resources/schema.sql  由 ctdutil 生成的 H2 表结构（请勿手改）
-│     └─ test/.../                  AiCenterApiTest、AiDecisionApiTest、DecisionPromptRendererTest、SecretCipherTest
+│     └─ test/.../                  AiCenterApiTest、AiDecisionApiTest、AiRuleQaApiTest、DecisionPromptRendererTest、RuleQaPromptRendererTest、SecretCipherTest
 ├─ frontend/                        Vue 3 管理界面
 │  ├─ src/api/                      fetch 封装与接口类型
 │  ├─ src/components/               AdminLayout、SideNav、AppIcon
@@ -58,12 +60,13 @@ flyfish_ttg_aicenter/
 │  ├─ e2e/smoke.mjs                 真浏览器冒烟（自带模型上游桩）
 │  └─ vite.config.ts                5174 开发 / 4174 预览，/api 代理到 8002
 ├─ tools/schema/                    H2 表结构设计源与生成器
-│  ├─ designs/*.json                5 张表的设计源（字段、中文说明、长度、主键、索引、唯一索引）
+│  ├─ designs/*.json                7 张表的设计源（字段、中文说明、长度、主键、索引、唯一索引）
 │  ├─ ctdutil.lock.json             锚定 ctdutil 2.2.0 入口（可用 CTDUTIL_HOME 覆盖）
 │  ├─ generate.mjs                  生成 schema.sql 与表设计总览自动段；--check 检查漂移
 │  └─ README.md                     新增 / 修改表的步骤与约束
 ├─ docs/
 │  ├─ AI中心协议.md                 协议治理与版本状态（唯一真源）
+│  ├─ 规则问答协议.md               规则问答协议 v1.0（唯一真源）
 │  ├─ 接口契约.md                   管理端 v0.1 接口契约
 │  ├─ HTTPS部署.md                  回环边界、TLS 反向代理形态与 Caddy / Nginx 示例
 │  └─ 表设计总览.md                 H2 表结构正本：ER、表清单、字段明细、人工设计决策
@@ -119,7 +122,7 @@ mvn -o -s .sandbox/settings.xml -DskipTests package
 java -jar target\flyfish-aicenter-backend-0.1.0-SNAPSHOT.jar
 ```
 
-首次启动会在 `backend/data/aicenter.mv.db` 创建 H2 文件库、5 张表和 1 个管理员账号。
+首次启动会在 `backend/data/aicenter.mv.db` 创建 H2 文件库、7 张表和 1 个管理员账号。
 
 ### 手动启动管理台
 
@@ -149,6 +152,7 @@ pnpm preview        # http://127.0.0.1:4174，同样代理 /api
 | `AICENTER_ADMIN_PASSWORD` | `admin123` | 初始密码；**部署时必须覆盖** |
 | `AICENTER_TOKEN_TTL_HOURS` | `12` | 登录令牌有效期 |
 | `AICENTER_DECISION_TIMEOUT_MS` | `50000` | 决策接口调用模型的专用超时（毫秒），默认 50 秒，必须小于 PRD 请求超时（默认 60 秒）。与各模型服务自身用于连通性测试的 `timeoutMs` 相互独立 |
+| `AICENTER_RULE_QA_TIMEOUT_MS` | `30000` | 规则问答接口调用模型的专用超时（毫秒），默认 30 秒，必须小于 PRD 规则问答请求超时（默认 35 秒）。与决策超时及各模型服务自身用于连通性测试的 `timeoutMs` 相互独立 |
 | `AICENTER_FIELD_KEY` | 无缺省值 | API 密钥落库加密口令。未设置时 `start.ps1` 使用独立密钥文件；也可显式提供至少 32 字符的高熵值覆盖。不得使用旧开发默认值；长度不足或仍为旧默认值时后端拒绝启动 |
 | `AICENTER_KEY_DIR` | `%LOCALAPPDATA%\flyfish-aicenter` | `start.ps1` 保管 `field.key` 的目录；也可用 `-KeyDir` 参数。密钥文件不入仓库，不随 H2 备份 |
 
@@ -166,31 +170,33 @@ pnpm preview        # http://127.0.0.1:4174，同样代理 /api
 | 人格库 | `GET/POST /api/personas`、`GET/PUT/DELETE /api/personas/{id}` |
 | 调用日志 | `GET /api/call-logs?page=&size=&success=&scene=` |
 | 决策接口 | `POST /v2/decisions`（协议 v2.0，Bearer；请求与响应见 [AI中心协议.md](docs/AI中心协议.md) §5、§8） |
+| 规则问答接口 | `POST /v2/rule-qa`（协议 v1.0，Bearer；请求与响应见 [规则问答协议.md](docs/规则问答协议.md) §3–§5） |
 | 健康检查 | `GET /api/health`（匿名） |
 
 ## 验证
 
-最终版本实测读数（2026-12-20，决策接口 v2.0 落地后）：
+最终版本实测读数（2026-12-23，规则问答接口 v1.0 后端与管理端前端适配完成后；后端测试、schema 检查与前端构建已重跑，真浏览器冒烟保留 2026-12-20 历史基线）：
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
-| 表结构生成与漂移检查 | `node tools/schema/generate.mjs`；`node tools/schema/generate.mjs --check`（在仓库根目录） | ctdutil 2.2.0 生成 7 张表、63 个字段；`--check` 退出码 0（2026-12-20 重跑） |
-| 后端测试 | `mvn -B -ntp -o -s .sandbox/settings.xml clean test`（在 `backend/`） | `Tests run: 22, Failures: 0, Errors: 0, Skipped: 0`（`AiCenterApiTest` 5 + `AiDecisionApiTest` 10 + `DecisionPromptRendererTest` 4 + `SecretCipherTest` 3），`BUILD SUCCESS`（2026-12-20 重跑） |
-| 前端类型检查与构建 | `pnpm run build`（在 `frontend/`） | `vue-tsc --noEmit` 与 `vite build` 退出码 0；有单块 JS 超过 500 kB 的体积提示，不阻断构建 |
-| 真浏览器冒烟 | `pnpm run smoke`（在 `frontend/`，需后端与 `pnpm preview` 已启动） | `SMOKE_PASS 13 条，失败 0 条`（2026-12-20 重跑：隔离临时 H2 库、后端 8002、preview 4174）；覆盖决策默认模型开关、调用日志场景筛选、模型服务与日志主流程 |
+| 表结构生成与漂移检查 | `node tools/schema/generate.mjs`；`node tools/schema/generate.mjs --check`（在仓库根目录） | ctdutil 2.2.0 生成 7 张表、70 个字段；`--check` 退出码 0（2026-12-23 重跑） |
+| 后端测试 | `mvn -B -ntp -o -s .sandbox/settings.xml clean test`（在 `backend/`；本仓库实际设置文件位于 `backend/.sandbox/settings.xml`） | `Tests run: 38, Failures: 0, Errors: 0, Skipped: 0`（`AiCenterApiTest` 5 + `AiDecisionApiTest` 12 + `AiRuleQaApiTest` 13 + `DecisionPromptRendererTest` 4 + `RuleQaPromptRendererTest` 1 + `SecretCipherTest` 3），`BUILD SUCCESS`（2026-12-23 重跑） |
+| 前端类型检查与构建 | `pnpm run build`（在 `frontend/`） | 2026-12-23 Lead 重跑：`vue-tsc --noEmit && vite build` 退出码 0（日志 `.probe/d187-aic-fe-build.log`）；产物 `dist/assets/index-CPiHs2CR.js` 1087.93 kB / gzip 347.99 kB，仅有单块 JS 超过 500 kB 的体积提示，不阻断构建。本批前端新增 `ruleQaDefault` 列/开关与调用日志 `RULE_QA` 场景筛选 |
+| 真浏览器冒烟 | `pnpm run smoke`（在 `frontend/`，需后端与 `pnpm preview` 已启动） | 2026-12-20 历史基线，本批未重跑：`SMOKE_PASS 13 条，失败 0 条`（隔离临时 H2 库、后端 8002、preview 4174）；覆盖决策默认模型开关、调用日志场景筛选、模型服务与日志主流程。该基线不包含规则问答新增界面 |
 | 启停脚本 | `.\start.ps1` 与 `.\stop.ps1` 默认、`-Build`、`-Dev` 自定义端口、`-BackendOnly` / `-FrontendOnly`；默认组合连续 3 轮启停 | 启动与停止退出码均为 0；每轮停止约 1.6 秒；端口全部释放；H2 数据保留 |
 | 字段密钥生命周期 | 首次启动、重启复用、缺密钥启动、弱环境变量启动 | 首次生成 44 字符随机密钥，文件 ACL 仅当前用户；重启后文件哈希不变；已有库缺密钥时退出码 1、不生成新密钥、不监听端口；9 字符环境变量被拒绝 |
 | 网络暴露边界 | 默认启动后检查监听地址 | 后端 8002 与管理台 4174 均只监听 `127.0.0.1` |
 
-- 后端测试为真实 HTTP + 真实安全过滤器链 + 内存 H2。管理端覆盖：匿名 401、错误密码 401、令牌只存摘要、注销失效、模型服务 CRUD、密钥加密落库与脱敏、上游 200 成功与 401 失败日志、人格/世界观同步与 API 令牌。决策接口新增 `AiDecisionApiTest` 10 条（决策默认模型唯一性与停用清除、API 令牌调用成功、提示词与工具原样透传、未知工具名透传、日志只记元数据、纯文本/非法 JSON/非法参数/上游非 2xx/超时、人格停用或缺失、无效令牌/版本/tools 校验）与 `DecisionPromptRendererTest` 4 条黄金文本；模型上游用 JDK `HttpServer` 本机桩，超时用测试专用 500ms。
-- 浏览器冒烟用本机 Chrome 无头、1440×900，连接当前构建的 jar（8002）与 `vite preview`（4174），自带模型上游桩，覆盖：未登录跳转、登录、新建模型服务、标记决策默认模型、真实连通性测试、编辑留空密钥后再次测试、调用日志及场景筛选、确认删除、世界观库与人格库只读页、仪表盘、退出登录、全程无控制台错误。截图保存在 `.probe/shots/`（不入库）。
-- 启停脚本、字段密钥生命周期、网络暴露边界三行是骨架基线实测读数，本轮未重跑。
-- **未验证**：真实第三方或本地大模型的生成质量与延迟、移动端真机触控布局、并发与长时间稳定性。H2 为单机文件库，暂无集群部署方案。
+- 后端测试为真实 HTTP + 真实安全过滤器链 + 内存 H2。管理端覆盖：匿名 401、错误密码 401、令牌只存摘要、注销失效、模型服务 CRUD、密钥加密落库与脱敏、上游 200 成功与 401 失败日志、人格/世界观同步与 API 令牌。决策接口 `AiDecisionApiTest` 12 条（覆盖决策默认模型唯一性与停用清除、API 令牌调用成功、提示词与工具原样透传、未知工具名透传、日志只记元数据、纯文本/非法 JSON/非法参数/上游非 2xx/超时、人格停用或缺失、无效令牌/版本/tools 校验及用户额度统计归属等）与 `DecisionPromptRendererTest` 4 条黄金文本；模型上游用 JDK `HttpServer` 本机桩，超时用测试专用 500ms。2026-12-23 全量重跑均通过。
+- 规则问答新增 `AiRuleQaApiTest` 13 条真实 HTTP 测试（`ruleQaDefault` 唯一/独立/停用清除与显式停用设 true 返回 40000；`aic_` API 令牌调用成功并校验上游提示词含规则书、问题与片段且不发送 `tools`；无依据回答返回空 `answer`/`citations` 并按请求顺序补齐候选；单层代码围栏解析；非法 JSON、`answerable=true` 引用为空/越界、候选越界返回 50200；上游非 2xx 返回 50200；真实超时返回 50400；无默认模型或密钥无法解密返回 50300 且不使用决策默认顶替；额度超限返回 42900 且不访问上游、不写日志；请求校验 40000（版本、空 chunks、非法 chunk、重复 chunkId、超长等）；无效或缺失令牌返回 40100；日志 `scene=RULE_QA` 不落问题、片段、完整提示词、模型原文、回答或密钥；`UsageService` 统计计入 RULE_QA 日志）与 `RuleQaPromptRendererTest` 1 条黄金文本。规则问答超时测试通过 `app.rule-qa.timeout-ms=500` 真实验证专用超时。
+- 浏览器冒烟用本机 Chrome 无头、1440×900，连接当前构建的 jar（8002）与 `vite preview`（4174），自带模型上游桩，覆盖：未登录跳转、登录、新建模型服务、标记决策默认模型、真实连通性测试、编辑留空密钥后再次测试、调用日志及场景筛选、确认删除、世界观库与人格库只读页、仪表盘、退出登录、全程无控制台错误。截图保存在 `.probe/shots/`（不入库）。该行为 2026-12-20 历史基线，本批未重跑。
+- 启停脚本、字段密钥生命周期、网络暴露边界三行是骨架基线实测读数，本轮未重跑；真浏览器冒烟为 2026-12-20 历史基线，本批未重跑。前端类型检查与构建已由 Lead 在最终版本重跑通过。
+- **未验证**：真实第三方或本地大模型在规则问答与决策场景下的生成质量与延迟；aicenter 管理端新增「规则问答默认模型」开关与 `RULE_QA` 日志场景筛选的真浏览器点击路径（仅构建通过，接口由后端测试覆盖）；移动端真机触控布局、并发与长时间稳定性。H2 为单机文件库，暂无集群部署方案。
 
 ## 开发约定
 
 - 表结构只改设计源：`tools/schema/designs/*.json` → `node tools/schema/generate.mjs` 生成 `schema.sql` 与 [表设计总览.md](docs/表设计总览.md) 自动段。不得手改生成的 `schema.sql`；改表步骤见 [tools/schema/README.md](tools/schema/README.md)。改结构后先 `.\stop.ps1`，删除 `backend\data` 再启动；`create table if not exists` 不会迁移旧表。
-- `ctdtutil` 的 H2 类型不含 boolean。`enabled`、`success` 列用 `整型` `1` / `0`，实体字段为 `int`，对外 JSON 仍为布尔值；实体列必须与 `Hibernate ddl-auto=validate` 对齐。
+- `ctdtutil` 的 H2 类型不含 boolean。`enabled`、`decision_default`、`rule_qa_default`、`success` 列用 `整型` `1` / `0`，实体字段为 `int`，对外 JSON 仍为布尔值；实体列必须与 `Hibernate ddl-auto=validate` 对齐。
 - 新模型调用统一走 `provider` 包的客户端与服务层，不在控制器里直接发 HTTP；密钥只允许在调用瞬间解密，不得写日志。
 - 接口或协议语义变化先改 `docs/`，再改代码与前端类型。AI 中心对外协议由本项目发布，`flyfish_prd` 只引用。
 - 不在本机服务运行时执行 `mvn clean`，Windows 会锁住 `target` 下的 jar。

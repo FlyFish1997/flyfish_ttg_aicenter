@@ -3,11 +3,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listCallLogs, listUsers } from '../api'
 import { ApiError } from '../api/http'
-import type { CallLogView, UserView } from '../api/types'
+import type { CallLogScene, CallLogView, UserView } from '../api/types'
 import AppIcon from '../components/AppIcon.vue'
 
 type ResultFilter = 'all' | 'success' | 'failure'
-type SceneFilter = 'all' | 'CONNECTIVITY_TEST' | 'DECISION'
+type SceneFilter = 'all' | CallLogScene
 
 const filters: { value: ResultFilter; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -19,6 +19,7 @@ const sceneFilters: { value: SceneFilter; label: string }[] = [
   { value: 'all', label: '全部场景' },
   { value: 'CONNECTIVITY_TEST', label: '连通性测试' },
   { value: 'DECISION', label: '决策调用' },
+  { value: 'RULE_QA', label: '规则问答' },
 ]
 
 const TOOL_LABELS: Record<string, string> = {
@@ -148,6 +149,7 @@ function enterDetail(userId: string): void {
 function sceneLabel(scene: string): string {
   if (scene === 'CONNECTIVITY_TEST') return '连通性测试'
   if (scene === 'DECISION') return '决策调用'
+  if (scene === 'RULE_QA') return '规则问答'
   return scene
 }
 
@@ -330,7 +332,7 @@ watch(
           </el-table-column>
           <el-table-column label="响应摘要" min-width="260" show-overflow-tooltip>
             <template #default="{ row }">
-              <template v-if="row.scene === 'DECISION'">
+              <template v-if="row.scene === 'DECISION' || row.scene === 'RULE_QA'">
                 <span v-if="row.success">
                   请求 {{ row.requestId || '—' }}<template v-if="row.campaignId"> · 战役 {{ row.campaignId }}</template><template v-if="row.personaId"> · 人格 {{ row.personaId }}</template>
                 </span>

@@ -78,10 +78,10 @@ comment on table public.t_ai_call_log is '模型调用日志（服务名与模�
 comment on column public.t_ai_call_log.log_id is '调用日志ID（32 位十六进制）';
 comment on column public.t_ai_call_log.provider_id is '模型服务ID（调用当时的值，服务删除后仍保留，可空）';
 comment on column public.t_ai_call_log.provider_name is '模型服务名称快照';
-comment on column public.t_ai_call_log.scene is '调用场景：CONNECTIVITY_TEST 为连通性测试，DECISION 为决策调用';
+comment on column public.t_ai_call_log.scene is '调用场景：CONNECTIVITY_TEST 为连通性测试，DECISION 为决策调用，RULE_QA 为规则问答调用';
 comment on column public.t_ai_call_log.model_name is '模型名称快照';
 comment on column public.t_ai_call_log.user_id is '调用归属用户ID（取发起调用的登录用户或 API 令牌所属用户；升级前的历史记录为空）';
-comment on column public.t_ai_call_log.request_id is '决策请求ID（决策调用时由 PRD 传入；连通性测试为空）';
+comment on column public.t_ai_call_log.request_id is '请求ID（决策调用与规则问答调用时由 PRD 传入；连通性测试为空）';
 comment on column public.t_ai_call_log.campaign_id is '决策所属战役ID（仅决策调用记录）';
 comment on column public.t_ai_call_log.persona_id is '决策人格ID（仅决策调用记录）';
 comment on column public.t_ai_call_log.tool_name is '模型返回的工具名（仅决策调用记录，可空）';
@@ -138,6 +138,7 @@ create table if not exists public.t_model_provider (
     timeout_ms int,
     enabled int,
     decision_default int,
+    rule_qa_default int,
     remark varchar(500),
     created_at timestamp,
     updated_at timestamp
@@ -153,6 +154,7 @@ comment on column public.t_model_provider.model_name is '模型名称';
 comment on column public.t_model_provider.timeout_ms is '调用超时毫秒数（1000 到 120000）';
 comment on column public.t_model_provider.enabled is '启用状态：1=启用，0=停用';
 comment on column public.t_model_provider.decision_default is '决策默认模型标记：1=是，0=否；仅已启用的服务可标记，同一时刻至多一条';
+comment on column public.t_model_provider.rule_qa_default is '规则问答默认模型标记：1=是，0=否（未标记时默认 0）；仅已启用的服务可标记，同一时刻至多一条，与决策默认标记相互独立';
 comment on column public.t_model_provider.remark is '备注（可空）';
 comment on column public.t_model_provider.created_at is '创建时间';
 comment on column public.t_model_provider.updated_at is '最后修改时间';

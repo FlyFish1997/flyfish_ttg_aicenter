@@ -85,6 +85,8 @@ export interface ProviderView {
   timeoutMs: number
   enabled: boolean
   decisionDefault: boolean
+  /** 规则问答默认模型；与 decisionDefault 相互独立，仅已启用服务可为 true，全局至多一条。 */
+  ruleQaDefault: boolean
   remark: string
   hasApiKey: boolean
   createdAt: string
@@ -100,6 +102,8 @@ export interface ProviderInput {
   timeoutMs: number
   enabled: boolean
   decisionDefault: boolean
+  /** 新建缺省 false；更新时仅已启用服务可标记为 true，停用会清除该标记。 */
+  ruleQaDefault: boolean
   remark: string
 }
 
@@ -135,11 +139,14 @@ export interface PersonaInput {
   enabled: boolean
 }
 
+/** 调用日志场景；与后端 scene 取值对齐。 */
+export type CallLogScene = 'CONNECTIVITY_TEST' | 'DECISION' | 'RULE_QA'
+
 export interface CallLogView {
   logId: string
   providerId: string | null
   providerName: string | null
-  scene: string
+  scene: CallLogScene
   modelName: string | null
   userId: string | null
   promptTokens: number | null

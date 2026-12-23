@@ -78,8 +78,12 @@ public class ProviderService {
         }
         boolean enabled = request.enabled() == null || request.enabled();
         boolean decisionDefault = Boolean.TRUE.equals(request.decisionDefault());
+        boolean ruleQaDefault = Boolean.TRUE.equals(request.ruleQaDefault());
         if (decisionDefault && !enabled) {
             throw BizException.badRequest("停用的模型服务不能设为决策默认模型");
+        }
+        if (ruleQaDefault && !enabled) {
+            throw BizException.badRequest("停用的模型服务不能设为规则问答默认模型");
         }
         LocalDateTime now = LocalDateTime.now();
         ModelProviderEntity entity = new ModelProviderEntity();
@@ -88,12 +92,16 @@ public class ProviderService {
         entity.setTimeoutMs(request.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : request.timeoutMs());
         entity.setEnabled(enabled);
         entity.setDecisionDefault(decisionDefault);
+        entity.setRuleQaDefault(ruleQaDefault);
         String apiKey = clean(request.apiKey());
         entity.setApiKeyCipher(apiKey == null ? null : secretCipher.encrypt(apiKey));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         if (decisionDefault) {
             repository.clearOtherDecisionDefaults(entity.getProviderId(), now);
+        }
+        if (ruleQaDefault) {
+            repository.clearOtherRuleQaDefaults(entity.getProviderId(), now);
         }
         return toView(repository.save(entity));
     }
@@ -119,6 +127,16 @@ public class ProviderService {
             // 停用原先的决策默认模型：自动清除标记，直到管理员重新指定。
             effectiveDefault = false;
         }
+        boolean effectiveRuleQaDefault = request.ruleQaDefault() != null
+                ? request.ruleQaDefault()
+                : entity.isRuleQaDefault();
+        if (effectiveRuleQaDefault && !effectiveEnabled) {
+            if (Boolean.TRUE.equals(request.ruleQaDefault())) {
+                throw BizException.badRequest("停用的模型服务不能设为规则问答默认模型");
+            }
+            // 停用原先的规则问答默认模型：自动清除标记，直到管理员重新指定。
+            effectiveRuleQaDefault = false;
+        }
         if (request.timeoutMs() != null) {
             entity.setTimeoutMs(request.timeoutMs());
         }
@@ -133,7 +151,11 @@ public class ProviderService {
         if (effectiveDefault) {
             repository.clearOtherDecisionDefaults(providerId, now);
         }
+        if (effectiveRuleQaDefault) {
+            repository.clearOtherRuleQaDefaults(providerId, now);
+        }
         entity.setDecisionDefault(effectiveDefault);
+        entity.setRuleQaDefault(effectiveRuleQaDefault);
         entity.setUpdatedAt(now);
         return toView(repository.save(entity));
     }
@@ -165,8 +187,34 @@ public class ProviderService {
         return new DecisionTarget(provider, apiKey, keyError);
     }
 
+    /**
+     * 读取规则问答默认模型并解密密钥。无可用默认模型返回 503 / 50300；密钥无法解密时返回 keyError，
+     * 由规则问答服务记录失败调用日志后再报 503 / 50300。绝不使用决策默认模型顶替。
+     */
+    @Transactional(readOnly = true)
+    public RuleQaTarget resolveRuleQaTarget() {
+        ModelProviderEntity provider = repository.findFirstByRuleQaDefaultAndEnabled(1, 1)
+                .filter(e -> TYPE_OPENAI_COMPATIBLE.equals(e.getProviderType()))
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_CONFIGURED,
+                        "未配置可用的规则问答默认模型", HttpStatus.SERVICE_UNAVAILABLE));
+        String apiKey = null;
+        String keyError = null;
+        if (provider.getApiKeyCipher() != null && !provider.getApiKeyCipher().isBlank()) {
+            try {
+                apiKey = secretCipher.decrypt(provider.getApiKeyCipher());
+            } catch (RuntimeException e) {
+                keyError = "规则问答默认模型的 API 密钥无法解密";
+            }
+        }
+        return new RuleQaTarget(provider, apiKey, keyError);
+    }
+
     /** 决策默认模型的解析结果。apiKeyPlain 可能为空；keyError 非空表示密钥解密失败。 */
     public record DecisionTarget(ModelProviderEntity provider, String apiKeyPlain, String keyError) {
+    }
+
+    /** 规则问答默认模型的解析结果。apiKeyPlain 可能为空；keyError 非空表示密钥解密失败。 */
+    public record RuleQaTarget(ModelProviderEntity provider, String apiKeyPlain, String keyError) {
     }
 
     /**
@@ -238,7 +286,7 @@ public class ProviderService {
         // 只回显「是否已配置」。不解密给视图用，不返回任何明文或明文片段。
         return new ProviderDtos.ProviderView(entity.getProviderId(), entity.getName(), entity.getProviderType(),
                 entity.getBaseUrl(), entity.getModelName(), entity.getTimeoutMs(), entity.isEnabled(),
-                entity.isDecisionDefault(),
+                entity.isDecisionDefault(), entity.isRuleQaDefault(),
                 entity.getRemark() == null ? "" : entity.getRemark(), hasKey,
                 Times.format(entity.getCreatedAt()), Times.format(entity.getUpdatedAt()));
     }

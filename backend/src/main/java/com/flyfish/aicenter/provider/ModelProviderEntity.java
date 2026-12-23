@@ -44,6 +44,10 @@ public class ModelProviderEntity {
     @Column(name = "decision_default", nullable = false)
     private int decisionDefault;
 
+    /** 是否被管理员标记为规则问答默认模型。与决策默认标记相互独立；同一时刻至多一条，只有已启用的服务可以被标记。 */
+    @Column(name = "rule_qa_default", nullable = false)
+    private int ruleQaDefault;
+
     @Column(name = "remark", length = 500)
     private String remark;
 
@@ -71,6 +75,8 @@ public class ModelProviderEntity {
     public void setEnabled(boolean enabled) { this.enabled = enabled ? 1 : 0; }
     public boolean isDecisionDefault() { return decisionDefault == 1; }
     public void setDecisionDefault(boolean decisionDefault) { this.decisionDefault = decisionDefault ? 1 : 0; }
+    public boolean isRuleQaDefault() { return ruleQaDefault == 1; }
+    public void setRuleQaDefault(boolean ruleQaDefault) { this.ruleQaDefault = ruleQaDefault ? 1 : 0; }
     public String getRemark() { return remark; }
     public void setRemark(String remark) { this.remark = remark; }
     public LocalDateTime getCreatedAt() { return createdAt; }

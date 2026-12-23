@@ -45,6 +45,7 @@ function emptyForm(): ProviderInput {
     timeoutMs: 15000,
     enabled: true,
     decisionDefault: false,
+    ruleQaDefault: false,
     remark: '',
   }
 }
@@ -130,6 +131,7 @@ function openEdit(row: ProviderView): void {
     timeoutMs: row.timeoutMs,
     enabled: row.enabled,
     decisionDefault: row.decisionDefault,
+    ruleQaDefault: Boolean(row.ruleQaDefault),
     remark: row.remark ?? '',
   } satisfies ProviderInput)
   dialogOpen.value = true
@@ -159,6 +161,7 @@ async function submitForm(): Promise<void> {
       timeoutMs: form.timeoutMs,
       enabled: form.enabled,
       decisionDefault: form.enabled ? form.decisionDefault : false,
+      ruleQaDefault: form.enabled ? form.ruleQaDefault : false,
       remark: (form.remark ?? '').trim(),
     }
     const key = (form.apiKey ?? '').trim()
@@ -195,6 +198,7 @@ function rowPayload(row: ProviderView): ProviderInput {
     timeoutMs: row.timeoutMs,
     enabled: row.enabled,
     decisionDefault: row.decisionDefault,
+    ruleQaDefault: Boolean(row.ruleQaDefault),
     remark: row.remark ?? '',
   }
 }
@@ -209,6 +213,7 @@ async function toggleEnabled(row: ProviderView, value: boolean): Promise<void> {
       ...rowPayload(row),
       enabled: value,
       decisionDefault: value ? row.decisionDefault : false,
+      ruleQaDefault: value ? Boolean(row.ruleQaDefault) : false,
     })
     Object.assign(row, updated)
     ElMessage.success(value ? `已启用「${row.name}」` : `已停用「${row.name}」`)
@@ -235,10 +240,27 @@ async function toggleDecisionDefault(row: ProviderView, value: boolean): Promise
   }
 }
 
+async function toggleRuleQaDefault(row: ProviderView, value: boolean): Promise<void> {
+  if (busyId.value || !row.enabled) {
+    return
+  }
+  busyId.value = row.providerId
+  try {
+    await updateProvider(row.providerId, { ...rowPayload(row), ruleQaDefault: value })
+    ElMessage.success(value ? `已将「${row.name}」设为规则问答默认模型` : `已取消「${row.name}」的规则问答默认标记`)
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '切换规则问答默认模型失败，请稍后重试。')
+  } finally {
+    busyId.value = ''
+  }
+}
+
 function onFormEnabledChange(value: string | number | boolean): void {
   form.enabled = Boolean(value)
   if (!form.enabled) {
     form.decisionDefault = false
+    form.ruleQaDefault = false
   }
 }
 
@@ -308,7 +330,7 @@ onMounted(async () => {
     <header class="page-head">
       <div>
         <h1>模型服务</h1>
-        <p>接入 OpenAI 兼容的模型端点；可标记唯一一条已启用的服务为决策默认模型。</p>
+        <p>接入 OpenAI 兼容的模型端点；可分别标记唯一一条已启用的服务为决策默认模型与规则问答默认模型。</p>
       </div>
       <button type="button" class="btn-primary" @click="openCreate">
         <AppIcon name="plus" :size="17" />
@@ -402,6 +424,19 @@ onMounted(async () => {
               :disabled="!row.enabled"
               :aria-label="`${row.decisionDefault ? '取消' : '设为'}决策默认模型 ${row.name}`"
               @change="(value: string | number | boolean) => toggleDecisionDefault(row, Boolean(value))"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="规则问答默认" width="118">
+          <template #default="{ row }">
+            <el-switch
+              :model-value="row.ruleQaDefault"
+              :loading="busyId === row.providerId"
+              :disabled="!row.enabled"
+              :title="row.enabled ? (row.ruleQaDefault ? '取消规则问答默认模型' : '设为规则问答默认模型') : '停用的模型服务不能设为规则问答默认模型'"
+              :aria-label="`${row.ruleQaDefault ? '取消' : '设为'}规则问答默认模型 ${row.name}`"
+              data-testid="provider-rule-qa-default"
+              @change="(value: string | number | boolean) => toggleRuleQaDefault(row, Boolean(value))"
             />
           </template>
         </el-table-column>
@@ -525,6 +560,20 @@ onMounted(async () => {
             <el-switch v-model="form.decisionDefault" :disabled="!form.enabled" aria-label="设为决策默认模型" />
             <span>
               {{ !form.enabled ? '停用的模型服务不能设为决策默认模型' : form.decisionDefault ? '保存后作为 /v2/decisions 使用的模型' : '不设为决策默认模型' }}
+            </span>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="规则问答默认模型">
+          <div class="switch-line">
+            <el-switch
+              v-model="form.ruleQaDefault"
+              :disabled="!form.enabled"
+              aria-label="设为规则问答默认模型"
+              data-testid="provider-rule-qa-default-form"
+            />
+            <span data-testid="provider-rule-qa-default-hint">
+              {{ !form.enabled ? '停用的模型服务不能设为规则问答默认模型' : form.ruleQaDefault ? '保存后作为 /v2/rule-qa 使用的模型（与决策默认模型相互独立）' : '不设为规则问答默认模型' }}
             </span>
           </div>
         </el-form-item>

@@ -25,12 +25,13 @@ public final class ProviderDtos {
             @Max(value = 120000, message = "超时不得大于 120000 毫秒") Integer timeoutMs,
             Boolean enabled,
             Boolean decisionDefault,
+            Boolean ruleQaDefault,
             @Size(max = 500, message = "备注最长 500 字") String remark) {
     }
 
     public record ProviderView(
             String providerId, String name, String providerType, String baseUrl, String modelName,
-            int timeoutMs, boolean enabled, boolean decisionDefault, String remark, boolean hasApiKey,
+            int timeoutMs, boolean enabled, boolean decisionDefault, boolean ruleQaDefault, String remark, boolean hasApiKey,
             String createdAt, String updatedAt) {
     }
 

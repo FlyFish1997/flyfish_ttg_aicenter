@@ -34,6 +34,7 @@ const successRate = computed(() => {
 function sceneLabel(scene: string): string {
   if (scene === 'CONNECTIVITY_TEST') return '连通性测试'
   if (scene === 'DECISION') return '决策调用'
+  if (scene === 'RULE_QA') return '规则问答'
   return scene
 }
 
