@@ -182,7 +182,7 @@ create table if not exists public.t_persona (
 comment on table public.t_persona is '人格资产（身份、人格介绍与标签；由 PRD 推送）';
 comment on column public.t_persona.persona_id is '人格ID（32 位十六进制）';
 comment on column public.t_persona.worldview_id is '所属世界观ID（逻辑关联 T_WORLDVIEW.worldview_id；应用层必填，一个人格只能挂靠一个世界观）';
-comment on column public.t_persona.external_id is '来源系统人格ID（PRD T_PERSONA.persona_id；手工不存在，可空）';
+comment on column public.t_persona.external_id is '来源系统人格ID（PRD T_PERSONA.persona_id）';
 comment on column public.t_persona.name is '人格名称（同一世界观内不区分大小写唯一）';
 comment on column public.t_persona.title is '身份或称谓（可空）';
 comment on column public.t_persona.description is '人格介绍（可空；同步与送 AI 模型时使用的内容）';
@@ -211,13 +211,13 @@ create table if not exists public.t_worldview (
     updated_at timestamp
 );
 
-comment on table public.t_worldview is '世界观（AI 中心管理或由 PRD 按维度同步；名下可挂多个人格）';
+comment on table public.t_worldview is '世界观（由 PRD 按维度同步；AI 中心只读查阅，名下可挂多个人格）';
 comment on column public.t_worldview.worldview_id is '世界观ID（32 位十六进制；同步创建时由 AI 中心生成并返回 PRD 保存）';
 comment on column public.t_worldview.name is '世界观名称';
 comment on column public.t_worldview.content is '世界观正文（纯文本，允许 Markdown，可空，最长 20000 字）';
 comment on column public.t_worldview.owner_user_id is '归属用户ID（逻辑关联 T_ADMIN_USER.user_id；PRD 同步时为管理员对应账号）';
 comment on column public.t_worldview.dimension is '归属维度「管理员用户id/店家id」；管理员名下为「管理员用户id/管理员用户id」';
-comment on column public.t_worldview.external_id is '来源系统世界观ID（PRD T_WORLDVIEW.worldview_id；手工新建时为空）';
+comment on column public.t_worldview.external_id is '来源系统世界观ID（PRD T_WORLDVIEW.worldview_id）';
 comment on column public.t_worldview.created_at is '创建时间';
 comment on column public.t_worldview.updated_at is '最后修改时间';
 

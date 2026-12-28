@@ -20,7 +20,7 @@ node tools/schema/generate.mjs            # 重新生成 schema.sql 与表设计
 node tools/schema/generate.mjs --check    # 只检查是否漂移；漂移退出码 1，不写文件
 ```
 
-本机 `ctdutil` 默认位于 `D:/DISK/CODE/dsh/ctdutil`（锁文件内）。换机器时设置：
+生成器按 `ctdutil.lock.json` 定位 `ctdutil`；未找到时设置环境变量：
 
 ```powershell
 $env:CTDUTIL_HOME = 'D:\path\to\ctdutil'
@@ -31,10 +31,10 @@ node tools/schema/generate.mjs --check
 
 1. 修改或新增 `tools/schema/designs/t-xxx.json`。字段必须有 `name`、`desc`、`type`；字符型必须有 `length`。类型只能取 `字符型`、`数值型`、`整型`、`日期型`、`时间戳`。
 2. 需要唯一约束时，在 `indexes` 里写 `{ "name": "uq_t_xxx_col", "fields": ["col"], "unique": true }`。`unique` 只认布尔 `true`。
-3. 更新 `docs/表设计总览.md` 自动段外的人工内容：表关系、设计决策、变更记录。
+3. 更新 `docs/表设计总览.md` 自动段外的人工说明：表关系与设计口径。
 4. 运行 `node tools/schema/generate.mjs`，核对 `schema.sql` 与 `docs/表设计总览.md` 的差异。
 5. 修改 Java 实体与 DTO，使字段类型与列类型一致；布尔列在数据库用 `整型` `1` / `0`，实体字段用 `int` 并在 getter/setter 转布尔。
-6. 运行 `node tools/schema/generate.mjs --check` 与 `mvn -B -ntp -o -s .sandbox/settings.xml test`（在 `backend/`）。
+6. 运行 `node tools/schema/generate.mjs --check` 与 `mvn -B -ntp test`（在 `backend/`）。
 7. 开发库需要重建：`.\stop.ps1` → 删除 `backend\data` → `.\start.ps1`。
 
 ## 三个必须知道的约束
