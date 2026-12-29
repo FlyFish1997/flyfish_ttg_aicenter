@@ -15,7 +15,7 @@
 ## 2. 跨机器部署形态
 
 ```text
-浏览器 / PRD
+浏览器 / flyfish_ttg_platform
   │ HTTPS（TLS 终止）
   ▼
 反向代理（Caddy / Nginx / 内网网关）  ← 证书、HSTS、访问控制
@@ -25,9 +25,9 @@
 ```
 
 - TLS 在反向代理终止，后端继续只监听 `127.0.0.1`，不直接对外。
-- **`/api/*` 与 `/v2/*` 都必须反代到后端**：管理台使用 `/api/*`；PRD 的决策与规则问答调用使用 `/v2/decisions`、`/v2/rule-qa`。
+- **`/api/*` 与 `/v2/*` 都必须反代到后端**：管理台使用 `/api/*`；flyfish_ttg_platform 的决策与规则问答调用使用 `/v2/decisions`、`/v2/rule-qa`。
 - 管理台与后端同源：浏览器访问 `https://<域名>/api/...`，前端使用相对路径，不产生混合内容或 CORS。
-- 登录令牌、模型服务配置（含 API 密钥）与全部模型请求均在 HTTPS 链路内传输。跨机 PRD 的 AICenter 地址应配置为 `https://<域名>`。
+- 登录令牌、模型服务配置（含 API 密钥）与全部模型请求均在 HTTPS 链路内传输。跨机 flyfish_ttg_platform 的 AICenter 地址应配置为 `https://<域名>`。
 - H2 数据文件 `backend\data` 与字段密钥 `%LOCALAPPDATA%\flyfish-aicenter\field.key` 留在本机，不得暴露到公网。
 
 ### Caddy 示例
@@ -53,7 +53,7 @@ ai.example.internal {
 1. 在 `frontend/` 执行 `pnpm build` 生成最新 `frontend/dist`。
 2. 在仓库根目录执行 `.\start.ps1 -BackendOnly`，静态文件由 Caddy 提供，无需启动 Vite preview。
 3. 启动 Caddy，访问 `https://ai.example.internal`。内网 `tls internal` 须让访问端信任该内部 CA；正式域名使用公开或企业受信任证书。
-4. PRD 使用 `https://ai.example.internal` 作为 AICenter 基础地址调用 `/v2/*`。
+4. flyfish_ttg_platform 使用 `https://ai.example.internal` 作为 AICenter 基础地址调用 `/v2/*`。
 
 ### Nginx 示例（片段）
 
