@@ -1,5 +1,7 @@
 # flyfish_ttg_aicenter · AI 中心
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 flyfish 的独立 AI 中心服务。提供管理台、模型服务配置、用户与鉴权令牌、世界观/人格只读查阅、调用日志与额度，以及 `POST /v2/decisions`、`POST /v2/rule-qa` 两个模型调用接口。
 
 AI 中心协议与接口契约以本仓库为唯一真源，`flyfish_ttg_platform` 只引用。
@@ -128,3 +130,9 @@ pnpm run smoke                             # 需后端与 preview 已启动
 - [HTTPS 与网络暴露边界](docs/HTTPS部署.md)：回环边界、Caddy/Nginx 反向代理示例
 - [表设计总览](docs/表设计总览.md)：表、字段明细与设计口径
 - [表结构生成说明](tools/schema/README.md)：设计源、生成器与校验命令
+
+## 许可协议
+
+本项目采用 [MIT + No Capture License (MITNC-1.1)](LICENSE)，SPDX 标识符为 `LicenseRef-MITNC-1.1`。
+
+MITNC-1.1 是源码可用（source-available）许可证，不是 OSI 开源许可证。非排除方的商业使用、修改与再分发按许可证条款允许；排除方及排除用途受第 2 条限制。完整条款以根目录 [LICENSE](LICENSE) 为准。
